@@ -1,4 +1,5 @@
 export type GraphicsPreset = 'auto' | '720p' | '1080p' | '1440p' | 'native';
+export type TouchControlMode = 'drag' | 'joystick';
 
 export interface ShipRecord {
   bestScore: number;
@@ -18,6 +19,7 @@ export interface SaveData {
   showHudLegend: boolean;
   endlessUnlocked: boolean;
   graphicsPreset: GraphicsPreset;
+  touchControlMode: TouchControlMode;
 }
 
 const STORAGE_KEY = 'starforge_armada_save_v1';
@@ -63,6 +65,7 @@ function defaultSave(): SaveData {
     showHudLegend: true,
     endlessUnlocked: false,
     graphicsPreset: 'auto',
+    touchControlMode: 'drag',
   };
 }
 
@@ -124,6 +127,7 @@ export class SaveStore {
         showHudLegend: typeof p.showHudLegend === 'boolean' ? p.showHudLegend : true,
         endlessUnlocked: Boolean(p.endlessUnlocked) || hasLegacyClear,
         graphicsPreset: sanitizeGraphicsPreset(p.graphicsPreset),
+        touchControlMode: p.touchControlMode === 'joystick' ? 'joystick' : 'drag',
       };
     } catch {
       return defaultSave();
@@ -201,6 +205,15 @@ export class SaveStore {
 
   setGraphicsPreset(preset: GraphicsPreset): void {
     this.data.graphicsPreset = sanitizeGraphicsPreset(preset);
+    this.persist();
+  }
+
+  getTouchControlMode(): TouchControlMode {
+    return this.data.touchControlMode;
+  }
+
+  setTouchControlMode(mode: TouchControlMode): void {
+    this.data.touchControlMode = mode === 'joystick' ? 'joystick' : 'drag';
     this.persist();
   }
 

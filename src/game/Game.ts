@@ -22,7 +22,7 @@ import {
 } from '../engine/SoundEngine';
 import { EnvironmentSystem } from './EnvironmentSystem';
 import { ProjectileVisuals } from './ProjectileVisuals';
-import { SaveStore, type GraphicsPreset } from './SaveStore';
+import { SaveStore, type GraphicsPreset, type TouchControlMode } from './SaveStore';
 import {
   TIER_META,
   TROPHY_DEFS,
@@ -161,6 +161,14 @@ export interface StarforgeSnapshot {
     pauseOpen: boolean;
     resultOpen: boolean;
     trophyOpen: boolean;
+  };
+  isMobileDevice: boolean;
+  isTouchDevice: boolean;
+  portraitLocked: boolean;
+  touchControlMode: TouchControlMode;
+  playerPos: {
+    x: number;
+    y: number;
   };
 }
 
@@ -389,6 +397,22 @@ export class Game {
   private pointerDown = false;
   private pointerAimNDC = new THREE.Vector2(0, 0);
   private readonly keys = new Set<string>();
+  private isTouchDevice = false;
+  private isMobileDevice = false;
+  private portraitLocked = false;
+  private touchControlMode: TouchControlMode = 'drag';
+  private usingTouchControl = false;
+  private activeMovePointerId: number | null = null;
+  private touchDragOriginX = 0;
+  private touchDragOriginY = 0;
+  private touchShipOriginX = 0;
+  private touchShipOriginY = 0;
+  private readonly touchTargetPos = new THREE.Vector2(0, -0.8);
+  private readonly joystickVec = new THREE.Vector2(0, 0);
+  private readonly hangarTouchPointers = new Map<number, { x: number; y: number }>();
+  private hangarPinchStartDist = 0;
+  private hangarZoomOffset = 0;
+  private lastTouchSkillAt = 0;
   private upgrades: UpgradeState = createInitialUpgradeState();
   private currentUpgradeChoices: UpgradeCard[] = [];
   private runUpgradesCount = 0;
@@ -499,7 +523,9 @@ export class Game {
     this.autoFire = this.save.isAutoFire();
     this.showHudLegend = this.save.isHudLegendVisible();
     this.graphicsPreset = this.save.getGraphicsPreset();
+    this.touchControlMode = this.save.getTouchControlMode();
     document.body.dataset.screen = this.state;
+    this.detectDeviceCapabilities();
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -701,6 +727,14 @@ export class Game {
       'hangar-guide-btn',
       'hangar-settings-btn',
       'hangar-mute-btn',
+      'hangar-fullscreen-btn',
+      'hangar-control-tip',
+      'portrait-guard',
+      'portrait-rotate-btn',
+      'portrait-guard-status',
+      'mobile-joystick',
+      'mobile-joystick-knob',
+      'mobile-fs-pill',
       'hangar-ship-list',
       'hangar-ship-badge',
       'hangar-corps-tag',
@@ -745,6 +779,7 @@ export class Game {
       'hud-mute-btn',
       'hud-autofire-btn',
       'hud-pause-btn',
+      'hud-fullscreen-btn',
       'wave-callout',
       'wave-callout-sector',
       'wave-callout-title',
@@ -790,6 +825,7 @@ export class Game {
       'settings-gfx-list',
       'settings-autofire-toggle',
       'settings-legend-toggle',
+      'settings-touch-mode-toggle',
       'guide-tab-controls',
       'guide-tab-combat',
       'guide-panel-controls',
@@ -825,10 +861,233 @@ export class Game {
     };
 
     this.syncHardwarePanelStaticInfo();
+    this.envSystem.setMobileMode(this.isMobileDevice);
+    this.syncControlCopyForDevice();
     this.bindResolutionMediaQuery();
     this.bindEvents();
+    this.syncOrientationGuard();
+    this.syncFullscreenUi();
     this.setupTrophySystem();
     this.registerQaHook();
+  }
+
+  private detectDeviceCapabilities(): void {
+    const coarse =
+      typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    const uaMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+    const touchCapable = coarse || uaMobile || (navigator.maxTouchPoints ?? 0) > 0;
+    const minDim = Math.min(window.innerWidth, window.innerHeight);
+    const maxDim = Math.max(window.innerWidth, window.innerHeight);
+    const isMobile =
+      (touchCapable && minDim <= 640 && maxDim <= 1024) || (uaMobile && minDim <= 768);
+    const isPortrait = window.innerHeight > window.innerWidth;
+
+    this.isTouchDevice = touchCapable;
+    this.isMobileDevice = isMobile;
+    if (typeof document !== 'undefined') {
+      document.body.dataset.touch = touchCapable ? 'true' : 'false';
+      document.body.dataset.mobile = isMobile ? 'true' : 'false';
+      document.body.dataset.orientation = isPortrait ? 'portrait' : 'landscape';
+    }
+  }
+
+  private syncControlCopyForDevice(): void {
+    if (!this.els) return;
+    const tipSpan = this.els['hangar-control-tip']?.querySelector('span');
+    if (tipSpan) {
+      tipSpan.innerHTML = this.isMobileDevice || this.isTouchDevice
+        ? '单指滑动操控战机 · <strong>点击右下角按钮</strong>翻滚与释放大招'
+        : '建议使用<strong>鼠标</strong>操控战机移动 · 右键翻滚弹反';
+    }
+    const pauseBox = document.querySelector('.pause-controls-box');
+    if (pauseBox) {
+      pauseBox.innerHTML =
+        this.isMobileDevice || this.isTouchDevice
+          ? `
+            <div class="pause-tip-item"><strong>移动闪避</strong><span>单指跟手拖拽（设置可切摇杆）</span></div>
+            <div class="pause-tip-item"><strong>战术翻滚</strong><span>点翻滚钮或双指轻点弹反</span></div>
+            <div class="pause-tip-item"><strong>终极过载</strong><span>满能轻触右下琥珀大招钮</span></div>
+            <div class="pause-tip-item"><strong>首领破位</strong><span>优先击碎外挂武器削弱弹幕</span></div>
+          `
+          : `
+            <div><strong>移动 / 瞄准：</strong>鼠标指针跟随 或 WASD / 方向键</div>
+            <div><strong>主炮开火：</strong>默认自动连射，按 [F] 切换手动（左键点射）</div>
+            <div><strong>战术翻滚：</strong>鼠标右键 或 [Shift]（0.46s 无敌帧并反弹敌弹）</div>
+            <div><strong>过载大招：</strong>[Space] 或 [Q]（蓄满 100% 释放各战机专属终极技）</div>
+            <div><strong>Boss 破部位：</strong>优先瞄准 Boss 血条下方标注的肩炮 / 巨钳 / 主炮，击碎后永久削弱弹幕</div>
+          `;
+    }
+  }
+
+  private isFullscreenSupported(): boolean {
+    if (typeof document === 'undefined') return false;
+    const docEl = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void>;
+    };
+    return Boolean(docEl.requestFullscreen || docEl.webkitRequestFullscreen);
+  }
+
+  private isFullscreenActive(): boolean {
+    if (typeof document === 'undefined') return false;
+    const doc = document as Document & { webkitFullscreenElement?: Element | null };
+    return Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+  }
+
+  private async requestMobileLandscapeFullscreen(fromRotateBtn = false): Promise<void> {
+    if (typeof document === 'undefined') return;
+    const docEl = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void>;
+    };
+    try {
+      if (!this.isFullscreenActive()) {
+        if (docEl.requestFullscreen) {
+          await docEl.requestFullscreen({ navigationUI: 'hide' }).catch(() => undefined);
+        } else if (docEl.webkitRequestFullscreen) {
+          await Promise.resolve(docEl.webkitRequestFullscreen()).catch(() => undefined);
+        }
+      }
+    } catch {
+      // Safe fallback on browsers restricting fullscreen
+    }
+
+    try {
+      const ori = (window.screen?.orientation ?? null) as
+        | (ScreenOrientation & { lock?: (o: string) => Promise<void> })
+        | null;
+      if (ori && typeof ori.lock === 'function') {
+        await ori.lock('landscape').catch(() => undefined);
+      }
+    } catch {
+      // Safe fallback on iOS Safari / desktop browsers that reject orientation.lock
+    }
+
+    this.detectDeviceCapabilities();
+    this.syncOrientationGuard();
+    this.syncFullscreenUi();
+
+    if (fromRotateBtn && this.isMobileDevice && window.innerHeight > window.innerWidth) {
+      this.els['portrait-guard-status'].textContent =
+        '当前浏览器不支持脚本自动旋转，请关闭系统「竖排方向锁定」后直接横向旋转手机';
+    }
+  }
+
+  private toggleMobileFullscreen(): void {
+    if (typeof document === 'undefined') return;
+    if (this.isFullscreenActive()) {
+      const doc = document as Document & { webkitExitFullscreen?: () => Promise<void> };
+      try {
+        if (doc.exitFullscreen) {
+          void doc.exitFullscreen().catch(() => undefined);
+        } else if (doc.webkitExitFullscreen) {
+          void Promise.resolve(doc.webkitExitFullscreen()).catch(() => undefined);
+        }
+      } catch {
+        // Safe no-op
+      }
+    } else {
+      void this.requestMobileLandscapeFullscreen(false);
+    }
+  }
+
+  private syncFullscreenUi(): void {
+    if (!this.els) return;
+    const active = this.isFullscreenActive();
+    const supported = this.isFullscreenSupported();
+    for (const id of ['hangar-fullscreen-btn', 'hud-fullscreen-btn']) {
+      const btn = this.els[id];
+      btn.classList.toggle('is-active', active);
+      btn.hidden = !this.isMobileDevice || !supported;
+    }
+    const pill = this.els['mobile-fs-pill'];
+    pill.hidden =
+      !this.isMobileDevice ||
+      this.portraitLocked ||
+      this.state !== 'playing' ||
+      !supported ||
+      active;
+  }
+
+  private promotePortraitGuardToTopLayer(): void {
+    const guard = this.els?.['portrait-guard'] as
+      | (HTMLElement & { showPopover?: () => void; hidePopover?: () => void })
+      | undefined;
+    if (!guard || guard.hidden) return;
+    try {
+      guard.hidePopover?.();
+    } catch {
+      // Safe no-op
+    }
+    try {
+      guard.showPopover?.();
+    } catch {
+      // Safe no-op
+    }
+  }
+
+  private syncOrientationGuard(): void {
+    if (!this.els) return;
+    const isPortrait = window.innerHeight > window.innerWidth;
+    const shouldBlock = this.isMobileDevice && isPortrait;
+    const guard = this.els['portrait-guard'] as HTMLElement & {
+      showPopover?: () => void;
+      hidePopover?: () => void;
+    };
+
+    if (shouldBlock !== this.portraitLocked) {
+      this.portraitLocked = shouldBlock;
+      if (shouldBlock) {
+        this.clearInputState();
+        guard.hidden = false;
+        guard.classList.add('is-active');
+        try {
+          guard.showPopover?.();
+        } catch {
+          // Safe fallback if popover API unsupported
+        }
+        if (this.state === 'playing' && !this.playerDying) {
+          this.openPauseDialog(false);
+          this.promotePortraitGuardToTopLayer();
+        }
+      } else {
+        guard.classList.remove('is-active');
+        try {
+          guard.hidePopover?.();
+        } catch {
+          // Safe no-op
+        }
+        guard.hidden = true;
+        this.els['portrait-guard-status'].textContent =
+          '旋转手机横屏即可自动进入；若系统锁定方向，请先在控制中心关闭「竖排方向锁定」';
+        this.applyGraphicsSettings();
+      }
+    } else if (shouldBlock) {
+      guard.hidden = false;
+      guard.classList.add('is-active');
+    }
+    this.syncFullscreenUi();
+  }
+
+  private triggerHaptic(pattern: number | number[]): void {
+    if (!this.isMobileDevice || typeof navigator === 'undefined') return;
+    if (typeof navigator.vibrate !== 'function') return;
+    try {
+      navigator.vibrate(pattern);
+    } catch {
+      // Ignore permission or browser restrictions
+    }
+  }
+
+  private updateTouchJoystickVisual(visible: boolean, cx = 0, cy = 0, dx = 0, dy = 0): void {
+    const joy = this.els?.['mobile-joystick'];
+    const knob = this.els?.['mobile-joystick-knob'];
+    if (!joy || !knob) return;
+    joy.hidden = !visible;
+    if (visible) {
+      joy.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0) translate(-50%, -50%)`;
+      knob.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+    } else {
+      knob.style.transform = 'translate3d(0px, 0px, 0)';
+    }
   }
 
   private detectHardwareProfile(): HardwareProfile {
@@ -1012,7 +1271,12 @@ export class Game {
       bloomCapH = 540;
     } else {
       budget = this.hardwareProfile.autoPixelBudget * this.drsScale * this.drsScale;
-      if (tier === 'high') {
+      if (this.isMobileDevice) {
+        budget = Math.min(budget, 921_600 * this.drsScale * this.drsScale);
+        useBloom = false;
+        bloomCapW = 360;
+        bloomCapH = 200;
+      } else if (tier === 'high') {
         bloomCapW = 960;
         bloomCapH = 540;
       } else if (tier === 'low') {
@@ -1023,14 +1287,15 @@ export class Game {
 
     const maxDprForBudget = Math.sqrt(budget / Math.max(1, w * h));
     const nativeDpr = window.devicePixelRatio || 1;
-    const dpr = THREE.MathUtils.clamp(Math.min(nativeDpr, 2, maxDprForBudget), 0.25, 2);
+    const maxDprCap = this.isMobileDevice ? 1.5 : 2;
+    const dpr = THREE.MathUtils.clamp(Math.min(nativeDpr, maxDprCap, maxDprForBudget), 0.25, maxDprCap);
     const internalW = Math.max(1, Math.round(w * dpr));
     const internalH = Math.max(1, Math.round(h * dpr));
     const bloomW = Math.min(bloomCapW, Math.max(1, Math.round(internalW * 0.25)));
     const bloomH = Math.min(bloomCapH, Math.max(1, Math.round(internalH * 0.25)));
     const maxSamples = this.renderer.capabilities.maxSamples || 0;
     const msaaSamples =
-      preset === '720p' || !this.renderer.capabilities.isWebGL2 || tier === 'low'
+      this.isMobileDevice || preset === '720p' || !this.renderer.capabilities.isWebGL2 || tier === 'low'
         ? 0
         : tier === 'high' && internalW * internalH <= 3_700_000
           ? Math.min(4, maxSamples)
@@ -1131,6 +1396,7 @@ export class Game {
     this.state = next;
     document.body.dataset.screen = next;
     this.keyLight.castShadow = next === 'hangar';
+    this.syncFullscreenUi();
   }
 
   private promoteFpsHudToTopLayer(): void {
@@ -1145,6 +1411,9 @@ export class Game {
       el.showPopover?.();
     } catch {
       // Fallback keeps fixed z-index positioning intact on non-Popover engines
+    }
+    if (this.portraitLocked) {
+      this.promotePortraitGuardToTopLayer();
     }
   }
 
@@ -1402,6 +1671,11 @@ export class Game {
     this.keys.clear();
     this.pointerDown = false;
     this.isDraggingHangar = false;
+    this.activeMovePointerId = null;
+    this.hangarTouchPointers.clear();
+    this.hangarPinchStartDist = 0;
+    this.joystickVec.set(0, 0);
+    this.updateTouchJoystickVisual(false);
   }
 
   private armPauseEscGuard(): void {
@@ -1456,14 +1730,74 @@ export class Game {
       });
     }
 
-    window.addEventListener('resize', () => {
+    const handleViewportOrOrientationChange = () => {
+      this.detectDeviceCapabilities();
+      this.envSystem.setMobileMode(this.isMobileDevice);
+      this.syncControlCopyForDevice();
       this.refreshHardwareScreenMetrics();
       this.syncHardwarePanelStaticInfo();
+      this.syncOrientationGuard();
+      this.syncFullscreenUi();
       this.applyGraphicsSettings();
+    };
+
+    window.addEventListener('resize', handleViewportOrOrientationChange);
+    window.addEventListener('orientationchange', handleViewportOrOrientationChange);
+    try {
+      window.screen?.orientation?.addEventListener?.('change', handleViewportOrOrientationChange);
+    } catch {
+      // Safe no-op on browsers without ScreenOrientation EventTarget
+    }
+
+    const handleFullscreenChange = () => {
+      this.syncFullscreenUi();
+      this.detectDeviceCapabilities();
+      this.syncOrientationGuard();
+      this.applyGraphicsSettings();
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.clearInputState();
+        this.sound.suspend();
+        this.envSystem.pauseVideosForBackground();
+        if (this.state === 'playing' && !this.playerDying) {
+          this.openPauseDialog(false);
+        }
+      } else {
+        this.envSystem.resumeVideosFromBackground();
+        handleViewportOrOrientationChange();
+      }
     });
 
     window.addEventListener('blur', () => {
       this.clearInputState();
+    });
+
+    this.els['portrait-rotate-btn'].addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.playUiClick();
+      void this.requestMobileLandscapeFullscreen(true);
+    });
+
+    this.els['hangar-fullscreen-btn'].addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.playUiClick();
+      this.toggleMobileFullscreen();
+    });
+
+    this.els['hud-fullscreen-btn'].addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.playUiClick();
+      this.toggleMobileFullscreen();
+    });
+
+    this.els['mobile-fs-pill'].addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.playUiClick();
+      void this.requestMobileLandscapeFullscreen(false);
     });
 
     this.els['fps-hud-btn'].addEventListener('click', () => {
@@ -1494,6 +1828,9 @@ export class Game {
     );
 
     this.els['boot-enter-btn'].addEventListener('click', () => {
+      if (this.isMobileDevice) {
+        void this.requestMobileLandscapeFullscreen(false);
+      }
       this.openHangarFromBoot();
     });
 
@@ -1509,6 +1846,9 @@ export class Game {
     this.els['hangar-launch-btn'].addEventListener('click', () => {
       this.sound.unlock();
       this.sound.playUiClick();
+      if (this.isMobileDevice) {
+        void this.requestMobileLandscapeFullscreen(false);
+      }
       this.startSortie(this.selectedGameMode);
     });
 
@@ -1571,6 +1911,16 @@ export class Game {
       this.sound.playUiClick();
     });
 
+    this.els['settings-touch-mode-toggle'].addEventListener('click', () => {
+      this.touchControlMode = this.touchControlMode === 'drag' ? 'joystick' : 'drag';
+      this.save.setTouchControlMode(this.touchControlMode);
+      this.joystickVec.set(0, 0);
+      this.updateTouchJoystickVisual(false);
+      this.syncSettingsDialogUi();
+      this.sound.unlock();
+      this.sound.playUiClick();
+    });
+
     this.els['guide-tab-controls'].addEventListener('click', () => {
       this.setGuideTab('controls');
       this.sound.unlock();
@@ -1590,12 +1940,87 @@ export class Game {
     });
 
     this.els['hud-pause-btn'].addEventListener('click', () => this.openPauseDialog());
-    this.els['hud-roll-card'].addEventListener('click', () => this.tryBarrelRoll());
-    this.els['hud-ult-card'].addEventListener('click', () => this.tryUltimate());
 
-    // Pointer input for aiming, manual fire & Hangar turntable inspection
+    this.els['hud-roll-card'].addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return;
+      e.stopPropagation();
+      e.preventDefault();
+      this.sound.unlock();
+      this.lastTouchSkillAt = performance.now();
+      this.tryBarrelRoll();
+    });
+    this.els['hud-roll-card'].addEventListener('click', () => {
+      if (performance.now() - this.lastTouchSkillAt < 450) return;
+      this.tryBarrelRoll();
+    });
+
+    this.els['hud-ult-card'].addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return;
+      e.stopPropagation();
+      e.preventDefault();
+      this.sound.unlock();
+      this.lastTouchSkillAt = performance.now();
+      this.tryUltimate();
+    });
+    this.els['hud-ult-card'].addEventListener('click', () => {
+      if (performance.now() - this.lastTouchSkillAt < 450) return;
+      this.tryUltimate();
+    });
+
+    // Multi-touch isolated & mouse/pen pointer input for aiming, manual fire & Hangar turntable inspection
     this.canvas.addEventListener('pointerdown', (e) => {
       this.sound.unlock();
+      if (this.portraitLocked) return;
+
+      if (e.pointerType === 'touch') {
+        if (this.state === 'hangar') {
+          this.hangarTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          this.isDraggingHangar = true;
+          if (this.hangarTouchPointers.size === 2) {
+            const pts = Array.from(this.hangarTouchPointers.values());
+            this.hangarPinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          }
+          try {
+            this.canvas.setPointerCapture(e.pointerId);
+          } catch {
+            // Safe fallback
+          }
+          return;
+        }
+        if (this.state === 'playing') {
+          if (this.isBossIntroActive()) {
+            if ((this.waves.activeBoss?.introElapsed ?? 0) >= 0.45) {
+              this.skipBossIntro();
+            }
+            return;
+          }
+          if (this.activeMovePointerId === null) {
+            this.activeMovePointerId = e.pointerId;
+            this.usingTouchControl = true;
+            this.pointerDown = true;
+            this.touchDragOriginX = e.clientX;
+            this.touchDragOriginY = e.clientY;
+            this.touchShipOriginX = this.playerPos.x;
+            this.touchShipOriginY = this.playerPos.y;
+            this.touchTargetPos.set(this.playerPos.x, this.playerPos.y);
+            if (this.touchControlMode === 'joystick') {
+              this.joystickVec.set(0, 0);
+              this.updateTouchJoystickVisual(true, e.clientX, e.clientY, 0, 0);
+            }
+            try {
+              this.canvas.setPointerCapture(e.pointerId);
+            } catch {
+              // Safe fallback
+            }
+          } else if (e.pointerId !== this.activeMovePointerId) {
+            // Secondary finger tap on playfield triggers Barrel Roll Parry seamlessly
+            this.tryBarrelRoll();
+          }
+        }
+        return;
+      }
+
+      this.usingTouchControl = false;
       if (this.state === 'hangar') {
         this.isDraggingHangar = true;
         this.dragStartX = e.clientX;
@@ -1615,6 +2040,71 @@ export class Game {
     });
 
     window.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') {
+        if (this.state === 'hangar' && this.hangarTouchPointers.has(e.pointerId)) {
+          const prev = this.hangarTouchPointers.get(e.pointerId)!;
+          const dx = e.clientX - prev.x;
+          this.hangarTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (this.hangarTouchPointers.size === 1) {
+            this.hangarYaw += dx * 0.013;
+          } else if (this.hangarTouchPointers.size >= 2) {
+            const pts = Array.from(this.hangarTouchPointers.values());
+            const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+            if (this.hangarPinchStartDist > 0) {
+              const delta = (this.hangarPinchStartDist - dist) * 0.012;
+              this.hangarZoomOffset = THREE.MathUtils.clamp(this.hangarZoomOffset + delta, -1.35, 1.55);
+            }
+            this.hangarPinchStartDist = dist;
+          }
+          return;
+        }
+
+        if (this.state === 'playing' && e.pointerId === this.activeMovePointerId) {
+          this.usingTouchControl = true;
+          if (this.touchControlMode === 'joystick') {
+            const maxR = 46;
+            const rawDx = e.clientX - this.touchDragOriginX;
+            const rawDy = e.clientY - this.touchDragOriginY;
+            const mag = Math.hypot(rawDx, rawDy);
+            const scale = mag > maxR && mag > 0 ? maxR / mag : 1;
+            const clampedDx = rawDx * scale;
+            const clampedDy = rawDy * scale;
+            this.joystickVec.set(clampedDx / maxR, -clampedDy / maxR);
+            this.updateTouchJoystickVisual(
+              true,
+              this.touchDragOriginX,
+              this.touchDragOriginY,
+              clampedDx,
+              clampedDy
+            );
+          } else {
+            const spanW = Math.max(260, window.innerWidth * 0.56);
+            const spanH = Math.max(170, window.innerHeight * 0.56);
+            const worldScaleX = 24.4 / spanW;
+            const worldScaleY = 13.0 / spanH;
+            const dx = e.clientX - this.touchDragOriginX;
+            const dy = e.clientY - this.touchDragOriginY;
+            const rawX = this.touchShipOriginX + dx * worldScaleX;
+            const rawY = this.touchShipOriginY - dy * worldScaleY;
+            const clampedX = THREE.MathUtils.clamp(rawX, -12, 12);
+            const clampedY = THREE.MathUtils.clamp(rawY, -6.4, 6.4);
+            this.touchTargetPos.set(clampedX, clampedY);
+
+            // Re-anchor origin if pushed past edge so reversing direction is instantaneous
+            if (rawX !== clampedX) {
+              this.touchShipOriginX = clampedX;
+              this.touchDragOriginX = e.clientX;
+            }
+            if (rawY !== clampedY) {
+              this.touchShipOriginY = clampedY;
+              this.touchDragOriginY = e.clientY;
+            }
+          }
+        }
+        return;
+      }
+
+      this.usingTouchControl = false;
       if (this.state === 'hangar' && this.isDraggingHangar) {
         const dx = e.clientX - this.dragStartX;
         this.dragStartX = e.clientX;
@@ -1630,10 +2120,30 @@ export class Game {
 
     this.setupInteractiveSpotlightAndHover();
 
-    window.addEventListener('pointerup', () => {
+    const releaseTouchOrPointer = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        if (this.hangarTouchPointers.has(e.pointerId)) {
+          this.hangarTouchPointers.delete(e.pointerId);
+          this.hangarPinchStartDist = 0;
+          if (this.hangarTouchPointers.size === 0) {
+            this.isDraggingHangar = false;
+          }
+        }
+        if (e.pointerId === this.activeMovePointerId) {
+          this.activeMovePointerId = null;
+          this.pointerDown = false;
+          this.joystickVec.set(0, 0);
+          this.updateTouchJoystickVisual(false);
+        }
+        return;
+      }
       this.isDraggingHangar = false;
       this.pointerDown = false;
-    });
+    };
+
+    window.addEventListener('pointerup', releaseTouchOrPointer);
+    window.addEventListener('pointercancel', releaseTouchOrPointer);
+    this.canvas.addEventListener('lostpointercapture', releaseTouchOrPointer);
 
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -1765,6 +2275,9 @@ export class Game {
         this.startSortie(this.activeRunMode);
       } else {
         // '' (Esc) or 'resume' -> resume combat
+        if (this.isMobileDevice) {
+          void this.requestMobileLandscapeFullscreen(false);
+        }
         this.sound.setMuffled(false);
         this.setScreenState('playing');
         this.scheduleTrophyQueueFlush();
@@ -1853,6 +2366,12 @@ export class Game {
   }
 
   private setupInteractiveSpotlightAndHover(): void {
+    const canHover =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    if (!canHover) return;
+
     if (typeof ResizeObserver !== 'undefined') {
       this.spotlightResizeObserver = new ResizeObserver((entries) => {
         for (const entry of entries) {
@@ -2037,6 +2556,13 @@ export class Game {
     const legendLabel = legendBtn.querySelector('span:last-child');
     if (legendLabel) legendLabel.textContent = this.showHudLegend ? '显示 ON' : '隐藏 OFF';
 
+    const touchModeBtn = this.els['settings-touch-mode-toggle'];
+    const isDrag = this.touchControlMode === 'drag';
+    touchModeBtn.setAttribute('aria-pressed', isDrag ? 'true' : 'false');
+    touchModeBtn.classList.toggle('is-on', isDrag);
+    const touchModeLabel = touchModeBtn.querySelector('span:last-child');
+    if (touchModeLabel) touchModeLabel.textContent = isDrag ? '跟手拖拽' : '虚拟摇杆';
+
     this.syncSettingsGfxUi();
   }
 
@@ -2063,6 +2589,10 @@ export class Game {
     this.dialogs.settings.returnValue = '';
     if (!this.dialogs.settings.open) {
       this.dialogs.settings.showModal();
+    }
+    const settingsInner = this.dialogs.settings.querySelector('.dialog-inner');
+    if (settingsInner) {
+      settingsInner.scrollTop = 0;
     }
     if (fromPause) {
       this.promoteFpsHudToTopLayer();
@@ -2454,6 +2984,7 @@ export class Game {
     this.els['boss-hud'].hidden = true;
     document.body.classList.remove('has-boss-hud');
     this.hangarPedestal.visible = true;
+    this.hangarZoomOffset = 0;
     this.beamGroup.visible = false;
     this.cameraRoll = 0;
     this.camera.up.set(0, 1, 0);
@@ -2789,6 +3320,8 @@ export class Game {
     this.playerMaxHp = ship.baseHp;
     this.playerHp = ship.baseHp;
     this.playerPos.set(0, -0.8, 0);
+    this.touchTargetPos.set(0, -0.8);
+    this.usingTouchControl = this.isMobileDevice;
     this.playerVel.set(0, 0, 0);
     this.cameraRoll = 0;
     this.camera.up.set(0, 1, 0);
@@ -3001,6 +3534,7 @@ export class Game {
     this.rollDir = this.playerVel.x >= 0 ? 1 : -1;
     this.boostFovTimer = Math.max(this.boostFovTimer, 0.45);
     this.sound.playRoll(false, this.worldXToPan(this.playerPos.x));
+    this.triggerHaptic(18);
 
     if (this.upgrades.rollBurstShots > 0) {
       const count = this.upgrades.rollBurstShots;
@@ -3037,6 +3571,7 @@ export class Game {
     this.sound.playUltimate(id as WeaponVoice);
     this.boostFovTimer = Math.max(this.boostFovTimer, 2.2);
     this.screenShake = Math.max(this.screenShake, 0.55);
+    this.triggerHaptic([28, 30, 45]);
 
     if (id === 'astra') {
       this.ultimateActiveTimer = 2.5;
@@ -3152,6 +3687,10 @@ export class Game {
     this.sound.setMuffled(true);
     this.sound.playHudDeploy();
     this.currentUpgradeChoices = pickUpgradeChoices(this.upgrades, 3);
+    this.els['upgrade-status-hint'].textContent =
+      this.isMobileDevice || this.isTouchDevice
+        ? '请轻触选择一张战术芯片完成装配后继续迎战（无法跳过）'
+        : '请点击任意芯片卡，或按键盘 [1] [2] [3] 完成装配后继续迎战 Boss（无法跳过）';
     const grid = this.els['upgrade-cards-grid'];
     grid.innerHTML = '';
 
@@ -3175,7 +3714,7 @@ export class Game {
           <img src="${card.icon}" class="chip-showcase-icon" alt="" />
           <h3 class="chip-title">${card.nameZh}</h3>
           <p class="chip-desc">${card.descZh}</p>
-          <span class="chip-key-pill">选择装配 [${idx + 1}]</span>
+          <span class="chip-key-pill">${this.isMobileDevice || this.isTouchDevice ? '轻触装配' : `选择装配 [${idx + 1}]`}</span>
         </div>
       `;
       btn.addEventListener('click', () => this.selectUpgradeCard(card.id));
@@ -3911,7 +4450,7 @@ export class Game {
         this.tmpCamTarget.set(
           0.4 + Math.sin(this.globalElapsed * 0.32) * 0.12,
           1.45 + Math.cos(this.globalElapsed * 0.24) * 0.035,
-          5.1
+          5.1 + this.hangarZoomOffset
         ),
         camPosRate
       );
@@ -3937,8 +4476,8 @@ export class Game {
       return;
     }
 
-    if (this.state !== 'playing') {
-      // Keep floating texts cleanly frozen or slow-faded during modals
+    if (this.state !== 'playing' || this.portraitLocked) {
+      // Keep floating texts cleanly frozen or slow-faded during modals or portrait lock
       return;
     }
 
@@ -4110,11 +4649,19 @@ export class Game {
     const targetX =
       kx !== 0
         ? THREE.MathUtils.clamp(this.playerPos.x + kx * 6.5, -12, 12)
-        : THREE.MathUtils.clamp(this.pointerAimNDC.x * 12, -12, 12);
+        : this.usingTouchControl
+          ? this.touchControlMode === 'joystick'
+            ? THREE.MathUtils.clamp(this.playerPos.x + this.joystickVec.x * 8.5, -12, 12)
+            : THREE.MathUtils.clamp(this.touchTargetPos.x, -12, 12)
+          : THREE.MathUtils.clamp(this.pointerAimNDC.x * 12, -12, 12);
     const targetY =
       ky !== 0
         ? THREE.MathUtils.clamp(this.playerPos.y + ky * 4.8, -6.4, 6.4)
-        : THREE.MathUtils.clamp(this.pointerAimNDC.y * 6.4, -6.4, 6.4);
+        : this.usingTouchControl
+          ? this.touchControlMode === 'joystick'
+            ? THREE.MathUtils.clamp(this.playerPos.y + this.joystickVec.y * 6.0, -6.4, 6.4)
+            : THREE.MathUtils.clamp(this.touchTargetPos.y, -6.4, 6.4)
+          : THREE.MathUtils.clamp(this.pointerAimNDC.y * 6.4, -6.4, 6.4);
 
     const speed = this.activeShip.moveSpeed * this.upgrades.speedMult;
     const desiredVx = (targetX - this.playerPos.x) * (speed * 0.42);
@@ -4616,6 +5163,7 @@ export class Game {
         this.vfx.spawnExplosion(boss.pos, 5.2, boss.config.accentHex, true);
         this.sound.playExplosion('boss', this.worldXToPan(boss.pos.x));
         this.screenShake = 0.9;
+        this.triggerHaptic([40, 45, 70]);
         this.slowMoTimer = 0;
         this.enemyBullets.length = 0;
         this.projectileVisuals.syncEnemyProjectiles(this.enemyBullets, 0, this.globalElapsed);
@@ -5348,6 +5896,7 @@ export class Game {
     this.combo = Math.max(1.0, +(this.combo * 0.7).toFixed(1));
     this.screenShake = Math.max(this.screenShake, 0.48);
     this.sound.playShieldHit();
+    this.triggerHaptic(32);
     this.flashDamageVignette('damage');
     this.vfx.spawnSparks(this.playerPos, 10, 0xff4757, 14);
     this.projectileVisuals.spawnBulletImpact(this.playerPos, 0xff4757, false);
@@ -5699,6 +6248,7 @@ export class Game {
     if (rollPct !== cache.rollPct) {
       cache.rollPct = rollPct;
       this.els['hud-roll-fill'].style.width = rollPct;
+      this.els['hud-roll-card'].style.setProperty('--skill-pct', rollPct);
     }
     if (rollStatus !== cache.rollStatus) {
       cache.rollStatus = rollStatus;
@@ -5716,6 +6266,7 @@ export class Game {
     if (ultBar !== cache.ultBar) {
       cache.ultBar = ultBar;
       this.els['hud-ult-fill'].style.width = ultBar;
+      this.els['hud-ult-card'].style.setProperty('--skill-pct', ultBar);
     }
     if (ultPctText !== cache.ultPctText) {
       cache.ultPctText = ultPctText;
@@ -5829,6 +6380,14 @@ export class Game {
             pauseOpen: this.dialogs.pause.open,
             resultOpen: this.dialogs.result.open,
             trophyOpen: this.dialogs.trophy.open,
+          },
+          isMobileDevice: this.isMobileDevice,
+          isTouchDevice: this.isTouchDevice,
+          portraitLocked: this.portraitLocked,
+          touchControlMode: this.touchControlMode,
+          playerPos: {
+            x: +this.playerPos.x.toFixed(3),
+            y: +this.playerPos.y.toFixed(3),
           },
         };
       },

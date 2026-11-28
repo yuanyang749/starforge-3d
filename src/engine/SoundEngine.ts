@@ -229,6 +229,22 @@ export class SoundEngine {
     }
   }
 
+  suspend(): void {
+    if (!this.ctx) return;
+    if (this.ctx.state === 'running') {
+      try {
+        const res = this.ctx.suspend();
+        if (res && typeof res.catch === 'function') {
+          void res.catch(() => {
+            // Ignore background suspend restrictions silently.
+          });
+        }
+      } catch {
+        // Ignore suspend failures on restricted platforms.
+      }
+    }
+  }
+
   private canPlaySfx(): boolean {
     return Boolean(this.ctx && this.sfxGain && !this.muted && this.ctx.state === 'running');
   }

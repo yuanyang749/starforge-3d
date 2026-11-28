@@ -1312,6 +1312,7 @@ function captureNodeRestStates(root: THREE.Object3D): NodeRestState[] {
 export class AssetLoader {
   private loader = new GLTFLoader();
   private dracoLoader = new DRACOLoader();
+  private dracoDisposed = false;
   private prototypes = new Map<ModelKey, LoadedModelPrototype>();
   private pools = new Map<ModelKey, PooledModelInstance[]>();
   private snapshots = new WeakMap<PooledModelInstance, InstanceSnapshot>();
@@ -1323,6 +1324,12 @@ export class AssetLoader {
   }
 
   async preloadAll(onProgress: (info: ModelLoadProgress) => void): Promise<void> {
+    if (this.dracoDisposed) {
+      this.dracoLoader = new DRACOLoader();
+      this.dracoLoader.setDecoderPath('./draco/');
+      this.loader.setDRACOLoader(this.dracoLoader);
+      this.dracoDisposed = false;
+    }
     const keys = Object.keys(MODEL_ASSETS) as ModelKey[];
     const total = keys.length + 2; // +1 UI & env preload, +1 pool & shader warmup
 
@@ -1471,6 +1478,10 @@ export class AssetLoader {
         bindSharedEnemyPbrTextures(proto.prototype, Number(m[1]), this.envTextures);
       }
     }
+
+    // Free Draco WASM decoder worker memory after all GLB prototypes are decoded
+    this.dracoLoader.dispose();
+    this.dracoDisposed = true;
 
     done += 1;
     onProgress({

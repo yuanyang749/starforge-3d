@@ -2,9 +2,17 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#050914" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>星穹战翼：破晓远征 · STARFORGE: ECLIPSE VANGUARD</title>
     <link rel="icon" type="image/png" href="./ui/favicon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="preload" as="image" href="./ui/bootloader_bg.webp" fetchpriority="high" />
     <style>
       *,
@@ -21,6 +29,9 @@
         overflow: hidden;
         background: #050914;
         color: #e8f3ff;
+        overscroll-behavior: none;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-touch-callout: none;
       }
       [hidden] {
         display: none !important;
@@ -34,6 +45,7 @@
       }
       .fps-hud:not(:popover-open),
       .trophy-toast:not(:popover-open),
+      .portrait-guard:not(:popover-open),
       .boot-door,
       .boot-seam-flash,
       .boot-airlock-seal {
@@ -267,6 +279,134 @@
       </div>
     </aside>
 
+    <!-- Portrait Orientation Guidance Overlay (Top-Layer Popover for Mobile Devices) -->
+    <section
+      id="portrait-guard"
+      class="portrait-guard"
+      popover="manual"
+      hidden
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="portrait-guard-title"
+    >
+      <img
+        src="./ui/bootloader_bg.webp"
+        class="portrait-guard-bg"
+        alt=""
+        aria-hidden="true"
+        width="2048"
+        height="1154"
+      />
+      <div class="portrait-guard-grid" aria-hidden="true"></div>
+      <div class="portrait-guard-vignette" aria-hidden="true"></div>
+
+      <div class="portrait-guard-card">
+        <img
+          src="./ui/frames/panel_frame_tall.webp"
+          class="ui-frame-bg portrait-guard-frame"
+          alt=""
+          aria-hidden="true"
+          width="720"
+          height="1080"
+        />
+
+        <div class="portrait-guard-inner">
+          <div class="portrait-guard-topline" aria-hidden="true">
+            <span class="pg-dot"></span>
+            <span>GYRO ORIENTATION LOCK · 轨道视界校准</span>
+            <span class="pg-dot"></span>
+          </div>
+
+          <img
+            src="./ui/logo_emblem.webp"
+            class="portrait-guard-logo"
+            alt="STARFORGE 3D"
+            width="512"
+            height="341"
+          />
+
+          <!-- Animated holographic rotating smartphone stage -->
+          <div class="portrait-gyro-stage" aria-hidden="true">
+            <svg class="portrait-gyro-rings" viewBox="0 0 220 220">
+              <circle class="pg-ring-outer" cx="110" cy="110" r="98" />
+              <circle class="pg-ring-mid" cx="110" cy="110" r="78" />
+              <path class="pg-sweep-arc" d="M 52 52 A 82 82 0 0 1 168 52" />
+              <polygon class="pg-sweep-arrow" points="169,43 176,56 161,55" />
+              <path class="pg-sweep-arc is-bottom" d="M 168 168 A 82 82 0 0 1 52 168" />
+              <polygon class="pg-sweep-arrow" points="51,177 44,164 59,165" />
+            </svg>
+            <div class="portrait-phone-rig">
+              <div class="portrait-phone-body">
+                <span class="phone-island"></span>
+                <div class="phone-screen">
+                  <span class="phone-horizon"></span>
+                  <svg class="phone-ship-icon" viewBox="0 0 40 40">
+                    <polygon
+                      points="20,4 32,32 20,26 8,32"
+                      fill="none"
+                      stroke="#00f0ff"
+                      stroke-width="2"
+                      stroke-linejoin="round"
+                    />
+                    <circle cx="20" cy="18" r="3" fill="#ffb347" />
+                  </svg>
+                  <span class="phone-hud-bar"></span>
+                </div>
+                <span class="phone-home-bar"></span>
+              </div>
+            </div>
+          </div>
+
+          <h2 id="portrait-guard-title" class="portrait-guard-title">请横置手机 · 开启全景星海</h2>
+          <p class="portrait-guard-desc">
+            《星穹战翼：破晓远征》采用宽屏 3D 轨道战场设计，横屏全屏可获得完整视野与顺滑多指闪避体验。
+          </p>
+
+          <div class="portrait-feature-pills" aria-hidden="true">
+            <span>全景宽屏视界</span>
+            <span>跟手多指操控</span>
+            <span>60FPS 全屏沉浸</span>
+          </div>
+
+          <button id="portrait-rotate-btn" type="button" class="portrait-rotate-btn">
+            <img
+              src="./ui/frames/launch_btn_amber.webp"
+              class="launch-plate-bg"
+              alt=""
+              aria-hidden="true"
+              width="760"
+              height="196"
+            />
+            <span class="pg-btn-sheen" aria-hidden="true"></span>
+            <span class="pg-btn-content">
+              <svg
+                class="pg-btn-icon"
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 9V4h5" />
+                <path d="M20 9V4h-5" />
+                <path d="M4 15v5h5" />
+                <path d="M20 15v5h-5" />
+              </svg>
+              <span>一键进入横屏全屏</span>
+            </span>
+          </button>
+
+          <p id="portrait-guard-status" class="portrait-guard-status" role="status" aria-live="polite">
+            旋转手机横屏即可自动进入；若系统锁定方向，请先在控制中心关闭「竖排方向锁定」
+          </p>
+        </div>
+      </div>
+    </section>
+
     <!-- 1. Orbital Bootloader Screen -->
     <section id="boot-screen" class="boot-screen" aria-label="轨道启动终端">
       <img
@@ -492,6 +632,41 @@
             <span class="topbar-audio-dot" aria-hidden="true"></span>
             <span class="topbar-btn-label">音效开</span>
           </button>
+
+          <button
+            id="hangar-fullscreen-btn"
+            type="button"
+            class="topbar-action-btn is-mobile-fs-btn"
+            aria-label="切换全屏沉浸模式"
+            title="切换全屏沉浸模式"
+          >
+            <img
+              src="./ui/frames/btn_tactical_frame.webp"
+              class="topbar-btn-frame"
+              alt=""
+              aria-hidden="true"
+              width="512"
+              height="218"
+            />
+            <svg
+              class="topbar-btn-icon is-fs-svg"
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 9V4h5" />
+              <path d="M20 9V4h-5" />
+              <path d="M4 15v5h5" />
+              <path d="M20 15v5h-5" />
+            </svg>
+            <span class="topbar-btn-label">全屏</span>
+          </button>
         </div>
       </header>
 
@@ -616,7 +791,7 @@
           <div class="ability-box is-amber" data-spotlight>
             <span class="ui-spotlight" aria-hidden="true"></span>
             <div class="ability-row">
-              <span class="ability-tag is-amber">ULT 终极过载 [SPACE / Q]</span>
+              <span class="ability-tag is-amber">ULT 终极过载 <em class="key-hint-text">[SPACE / Q]</em></span>
               <strong id="hangar-ult-name"></strong>
             </div>
             <p id="hangar-ult-desc" class="ability-desc"></p>
@@ -678,6 +853,16 @@
     <!-- 3. In-Combat HUD -->
     <section id="hud-ui" class="hud-ui" hidden aria-label="战斗战术 HUD">
       <div id="floating-numbers" class="floating-numbers" aria-hidden="true"></div>
+
+      <div id="mobile-joystick" class="mobile-joystick" hidden aria-hidden="true">
+        <div class="mobile-joystick-base">
+          <div id="mobile-joystick-knob" class="mobile-joystick-knob"></div>
+        </div>
+      </div>
+
+      <button id="mobile-fs-pill" type="button" class="mobile-fs-pill" hidden>
+        <span>点击恢复全屏沉浸视角</span>
+      </button>
 
       <div id="hud-reticle" class="hud-reticle" aria-hidden="true">
         <svg viewBox="0 0 80 80" class="hud-reticle-svg" aria-hidden="true">
@@ -929,6 +1114,41 @@
           />
           <span class="btn-hud-label">暂停</span>
         </button>
+
+        <button
+          id="hud-fullscreen-btn"
+          type="button"
+          class="topbar-action-btn is-hud-btn is-mobile-fs-btn"
+          aria-label="切换全屏沉浸模式"
+          title="切换全屏沉浸模式"
+        >
+          <img
+            src="./ui/frames/btn_tactical_frame.webp"
+            class="topbar-btn-frame"
+            alt=""
+            aria-hidden="true"
+            width="512"
+            height="218"
+          />
+          <svg
+            class="topbar-btn-icon is-fs-svg"
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4 9V4h5" />
+            <path d="M20 9V4h-5" />
+            <path d="M4 15v5h5" />
+            <path d="M20 15v5h-5" />
+          </svg>
+          <span class="btn-hud-label">全屏</span>
+        </button>
       </div>
 
       <!-- Top Center: Compact Winged Telemetry Plaque, Boss HUD & Winged Banner -->
@@ -940,7 +1160,7 @@
             alt=""
             aria-hidden="true"
             width="960"
-            height="111"
+            height="269"
           />
           <div class="hud-telemetry-inner">
             <span class="hud-sector-group">
@@ -1013,7 +1233,7 @@
           <img class="skill-card-icon" src="./ui/icons/icon_barrel_roll.webp" alt="" width="256" height="256" />
           <div class="skill-meta">
             <div class="skill-top">
-              <span>战术翻滚 [SHIFT]</span>
+              <span>战术翻滚 <em class="key-hint-text">[SHIFT]</em></span>
               <strong id="hud-roll-status">READY</strong>
             </div>
             <div class="skill-bar-track"><div id="hud-roll-fill" class="skill-bar-fill"></div></div>
@@ -1042,7 +1262,7 @@
           <img class="skill-card-icon" src="./ui/icons/icon_ultimate.webp" alt="" width="256" height="256" />
           <div class="skill-meta">
             <div class="skill-top">
-              <span>终极过载 [SPACE]</span>
+              <span>终极过载 <em class="key-hint-text">[SPACE]</em></span>
               <strong id="hud-ult-pct">35%</strong>
             </div>
             <div class="skill-bar-track">
@@ -1366,7 +1586,7 @@
                 </button>
               </div>
 
-              <div class="settings-row">
+              <div class="settings-row is-desktop-only">
                 <div class="settings-row-meta">
                   <strong>战斗左下键位提示</strong>
                   <span>熟手飞行员可关闭以保持纯享战区视野</span>
@@ -1380,6 +1600,23 @@
                 >
                   <span class="ui-spotlight" aria-hidden="true"></span>
                   <span>显示 ON</span>
+                </button>
+              </div>
+
+              <div class="settings-row is-touch-only">
+                <div class="settings-row-meta">
+                  <strong>触控走位模式</strong>
+                  <span>支持相对跟手拖拽或左侧浮动虚拟摇杆</span>
+                </div>
+                <button
+                  id="settings-touch-mode-toggle"
+                  type="button"
+                  class="settings-toggle-btn is-on"
+                  aria-pressed="true"
+                  data-spotlight
+                >
+                  <span class="ui-spotlight" aria-hidden="true"></span>
+                  <span>跟手拖拽</span>
                 </button>
               </div>
 

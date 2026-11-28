@@ -2029,6 +2029,560 @@ async function runTests() {
     check(trophyClosed === true, 'Expected #trophy-dialog closed on Escape');
     passedChecks += 23;
 
+    // Close desktop context cleanly before spinning up mobile WebGL context for Stage 7d
+    await context.close();
+
+    // ==================== STAGE 7d: Mobile Portrait Guard, Landscape Layout & Multi-Touch ====================
+    console.log('[e2e] Stage 7d: Mobile Portrait Guidance, Landscape Controls & Multi-Touch...');
+    const mobileContext = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      deviceScaleFactor: 2,
+    });
+    const mPage = await mobileContext.newPage();
+    mPage.on('response', (res) => {
+      if (res.status() >= 400) {
+        httpErrors.push({ status: res.status(), url: res.url() });
+      }
+    });
+    mPage.on('pageerror', (err) => {
+      pageErrors.push(err?.stack || err?.message || String(err));
+    });
+    mPage.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        consoleErrors.push(msg.text());
+      }
+    });
+
+    await mPage.goto(PREVIEW_URL, { waitUntil: 'domcontentloaded' });
+    await mPage.waitForFunction(
+      () =>
+        Boolean(window.__STARFORGE__) &&
+        document.getElementById('boot-enter-btn')?.getAttribute('disabled') === null,
+      undefined,
+      { timeout: 120000 }
+    );
+    await sleep(220);
+
+    const portraitCheck = await mPage.evaluate(() => {
+      const guard = document.getElementById('portrait-guard');
+      const btn = document.getElementById('portrait-rotate-btn');
+      const r = btn?.getBoundingClientRect();
+      return {
+        isMobile: document.body.dataset.mobile,
+        isTouch: document.body.dataset.touch,
+        orientation: document.body.dataset.orientation,
+        guardHidden: guard?.hidden ?? true,
+        snap: window.__STARFORGE__.getSnapshot(),
+        btnRect: r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height } : null,
+      };
+    });
+    check(portraitCheck.isMobile === 'true', `Expected mobile dataset.mobile="true", got ${portraitCheck.isMobile}`);
+    check(portraitCheck.isTouch === 'true', `Expected mobile dataset.touch="true", got ${portraitCheck.isTouch}`);
+    check(
+      portraitCheck.orientation === 'portrait' && portraitCheck.guardHidden === false && portraitCheck.snap.portraitLocked === true,
+      `Expected #portrait-guard active in portrait 390x844: ${JSON.stringify(portraitCheck)}`
+    );
+    await assertRectFitsViewport(portraitCheck.btnRect, 390, 844, 'Mobile portrait rotate CTA button');
+    await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v7_mobile_01_portrait_guard.png') });
+    console.log('[e2e] Saved v7_mobile_01_portrait_guard.png');
+
+    // Rotate viewport to landscape 844x390 -> portrait guard must dismiss automatically & show mobile Bootloader cleanly
+    await mPage.setViewportSize({ width: 844, height: 390 });
+    await sleep(260);
+    await mPage.evaluate(() => {
+      const log = document.getElementById('boot-log');
+      if (log) log.scrollTop = log.scrollHeight;
+    });
+    await mPage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+    const mobileBoot = await mPage.evaluate(() => {
+      const box = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+      };
+      return {
+        bootHidden: document.getElementById('boot-screen')?.hidden ?? true,
+        guardHidden: document.getElementById('portrait-guard')?.hidden ?? false,
+        consoleBox: box(document.querySelector('.boot-console')),
+        logo: box(document.querySelector('.boot-logo')),
+        logBox: box(document.getElementById('boot-log')),
+        enterBtn: box(document.getElementById('boot-enter-btn')),
+      };
+    });
+    check(mobileBoot.bootHidden === false, 'Expected #boot-screen still open before clicking enter');
+    check(mobileBoot.guardHidden === true, 'Expected #portrait-guard dismissed on landscape bootloader');
+    check(
+      mobileBoot.consoleBox &&
+        mobileBoot.consoleBox.top >= 0 &&
+        mobileBoot.consoleBox.bottom <= 390 &&
+        mobileBoot.logo &&
+        mobileBoot.enterBtn &&
+        mobileBoot.logBox &&
+        mobileBoot.logo.top >= mobileBoot.consoleBox.top + mobileBoot.consoleBox.height * 0.135 &&
+        mobileBoot.enterBtn.bottom <= mobileBoot.consoleBox.bottom - mobileBoot.consoleBox.height * 0.135 &&
+        mobileBoot.logBox.left >= mobileBoot.consoleBox.left + mobileBoot.consoleBox.width * 0.075 &&
+        mobileBoot.logBox.right <= mobileBoot.consoleBox.right - mobileBoot.consoleBox.width * 0.075,
+      `Expected mobile landscape bootloader content strictly inside modal_frame_sci_fi cyan border: ${JSON.stringify(mobileBoot)}`
+    );
+    await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v7_mobile_01b_landscape_bootloader.png') });
+    console.log('[e2e] Saved v7_mobile_01b_landscape_bootloader.png');
+
+    await mPage.evaluate(() => window.__STARFORGE__.selectShip(0));
+    await sleep(320);
+
+    const mobileHangar = await mPage.evaluate(() => {
+      const guard = document.getElementById('portrait-guard');
+      const box = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+      };
+      const ships = Array.from(document.querySelectorAll('#hangar-ship-list .hangar-ship-card')).map((c) => box(c));
+      const leftInner = document.querySelector('.hangar-left-col .panel-scroll-inner');
+      const rightInner = document.querySelector('.hangar-right-col .panel-scroll-inner');
+      return {
+        orientation: document.body.dataset.orientation,
+        guardHidden: guard?.hidden ?? false,
+        portraitLocked: window.__STARFORGE__.getSnapshot().portraitLocked,
+        leftCol: box(document.querySelector('.hangar-left-col')),
+        rightCol: box(document.querySelector('.hangar-right-col')),
+        leftTitle: box(document.querySelector('.hangar-left-col .panel-header h2')),
+        rightCode: box(document.getElementById('hangar-ship-code')),
+        launchBtn: box(document.getElementById('hangar-launch-btn')),
+        modeDock: box(document.getElementById('hangar-mode-selector')),
+        leftScrollOverflowY: leftInner ? leftInner.scrollHeight - leftInner.clientHeight : 0,
+        rightScrollOverflowY: rightInner ? rightInner.scrollHeight - rightInner.clientHeight : 0,
+        fpsDisplay: getComputedStyle(document.getElementById('fps-hud')).display,
+        shipCount: ships.length,
+        ships,
+        snap: window.__STARFORGE__.getSnapshot(),
+      };
+    });
+    check(
+      mobileHangar.orientation === 'landscape' && mobileHangar.guardHidden === true && mobileHangar.portraitLocked === false,
+      `Expected #portrait-guard dismissed in landscape 844x390: ${JSON.stringify(mobileHangar)}`
+    );
+    check(mobileHangar.fpsDisplay === 'none', `Expected #fps-hud hidden on mobile, got display=${mobileHangar.fpsDisplay}`);
+    check(mobileHangar.shipCount === 4, `Expected 4 ship cards in mobile hangar, got ${mobileHangar.shipCount}`);
+    check(
+      mobileHangar.leftCol &&
+        mobileHangar.leftTitle &&
+        mobileHangar.leftTitle.top >= mobileHangar.leftCol.top + mobileHangar.leftCol.height * 0.105 &&
+        mobileHangar.leftTitle.left >= mobileHangar.leftCol.left + mobileHangar.leftCol.width * 0.13,
+      `Expected left hangar heading inside panel_frame_tall top chamfer clearance: col=${JSON.stringify(mobileHangar.leftCol)} title=${JSON.stringify(mobileHangar.leftTitle)}`
+    );
+    check(
+      mobileHangar.rightCol &&
+        mobileHangar.rightCode &&
+        mobileHangar.rightCode.top >= mobileHangar.rightCol.top + mobileHangar.rightCol.height * 0.105 &&
+        mobileHangar.rightCode.right <= mobileHangar.rightCol.right - mobileHangar.rightCol.width * 0.13,
+      `Expected right hangar X-01 badge inside panel_frame_tall top-right chamfer clearance: col=${JSON.stringify(mobileHangar.rightCol)} code=${JSON.stringify(mobileHangar.rightCode)}`
+    );
+    check(
+      mobileHangar.rightCol &&
+        mobileHangar.launchBtn &&
+        mobileHangar.launchBtn.bottom <= mobileHangar.rightCol.bottom - mobileHangar.rightCol.height * 0.075,
+      `Expected #hangar-launch-btn inside bottom frame margin: col=${JSON.stringify(mobileHangar.rightCol)} btn=${JSON.stringify(mobileHangar.launchBtn)}`
+    );
+    check(
+      mobileHangar.leftScrollOverflowY <= 2 && mobileHangar.rightScrollOverflowY <= 2,
+      `Expected zero vertical scroll overflow in mobile hangar panels, got left=${mobileHangar.leftScrollOverflowY}px right=${mobileHangar.rightScrollOverflowY}px`
+    );
+    await assertRectFitsViewport(mobileHangar.launchBtn, 844, 390, 'Mobile landscape launch button');
+    await assertRectFitsViewport(mobileHangar.modeDock, 844, 390, 'Mobile landscape mode dock');
+    for (let i = 0; i < mobileHangar.ships.length; i++) {
+      await assertRectFitsViewport(mobileHangar.ships[i], 844, 390, `Mobile ship card #${i + 1}`);
+    }
+    check(
+      !rectsOverlap(mobileHangar.launchBtn, mobileHangar.modeDock),
+      'Expected mobile launch button not to overlap mode dock'
+    );
+    await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v7_mobile_02_landscape_hangar.png') });
+    console.log('[e2e] Saved v7_mobile_02_landscape_hangar.png');
+
+    // Launch Combat on Mobile & test multi-touch isolation (Finger 1 drag + Finger 2 barrel roll tap)
+    await mPage.evaluate(() => window.__STARFORGE__.startSortie('arcade'));
+    await sleep(3600);
+
+    const mobileHudInit = await mPage.evaluate(() => {
+      const box = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+      };
+      const socket = document.querySelector('.hud-badge-socket');
+      const socketStyle = socket ? getComputedStyle(socket) : null;
+      return {
+        tlRect: box(document.getElementById('hud-cluster-tl')),
+        badgeRect: box(document.getElementById('hud-ship-badge')),
+        nameRect: box(document.getElementById('hud-ship-name')),
+        hpFillRect: box(document.getElementById('hud-hp-fill')),
+        comboRect: box(document.getElementById('hud-combo-box')),
+        shipCodeDisplay: getComputedStyle(document.getElementById('hud-ship-code')).display,
+        hpMetaDisplay: getComputedStyle(document.querySelector('.hud-hp-meta')).display,
+        socketBorderTop: socketStyle?.borderTopStyle || '',
+        socketBgImage: socketStyle?.backgroundImage || '',
+        socketBgColor: socketStyle?.backgroundColor || '',
+        rollRect: box(document.getElementById('hud-roll-card')),
+        ultRect: box(document.getElementById('hud-ult-card')),
+        legendDisplay: getComputedStyle(document.getElementById('hud-controls-legend')).display,
+      };
+    });
+    check(mobileHudInit.legendDisplay === 'none', 'Expected keyboard #hud-controls-legend hidden on mobile');
+    check(mobileHudInit.shipCodeDisplay === 'none', `Expected #hud-ship-code hidden on combat HUD, got display=${mobileHudInit.shipCodeDisplay}`);
+    check(mobileHudInit.hpMetaDisplay === 'none', `Expected .hud-hp-meta hidden on combat HUD, got display=${mobileHudInit.hpMetaDisplay}`);
+    check(
+      mobileHudInit.socketBorderTop === 'none' &&
+        mobileHudInit.socketBgImage === 'none' &&
+        mobileHudInit.socketBgColor === 'rgba(0, 0, 0, 0)',
+      `Expected frameless .hud-badge-socket with zero border/background, got border=${mobileHudInit.socketBorderTop} bgImg=${mobileHudInit.socketBgImage} bg=${mobileHudInit.socketBgColor}`
+    );
+    check(
+      mobileHudInit.tlRect &&
+        mobileHudInit.badgeRect?.width > 0 &&
+        mobileHudInit.nameRect?.width > 0 &&
+        mobileHudInit.hpFillRect?.height > 0 &&
+        mobileHudInit.comboRect?.width > 0 &&
+        mobileHudInit.nameRect.right <= mobileHudInit.tlRect.right + 1 &&
+        mobileHudInit.comboRect.bottom <= mobileHudInit.tlRect.bottom + 1,
+      `Expected icon, ship name, HP bar, and COMBO strictly inside #hud-cluster-tl: ${JSON.stringify(mobileHudInit)}`
+    );
+    check(
+      mobileHudInit.rollRect && Math.abs(mobileHudInit.rollRect.width - mobileHudInit.rollRect.height) <= 4,
+      `Expected circular #hud-roll-card on mobile, got ${JSON.stringify(mobileHudInit.rollRect)}`
+    );
+    check(
+      mobileHudInit.ultRect && Math.abs(mobileHudInit.ultRect.width - mobileHudInit.ultRect.height) <= 4,
+      `Expected circular #hud-ult-card on mobile, got ${JSON.stringify(mobileHudInit.ultRect)}`
+    );
+    await assertRectFitsViewport(mobileHudInit.rollRect, 844, 390, 'Mobile circular roll button');
+    await assertRectFitsViewport(mobileHudInit.ultRect, 844, 390, 'Mobile circular ult button');
+
+    // Dispatch synthetic PointerEvent('touch') sequence verifying Finger 1 drag + Finger 2 roll isolation
+    await mPage.evaluate(() => {
+      const canvas = document.getElementById('game-canvas');
+      canvas.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerId: 101,
+          pointerType: 'touch',
+          clientX: 220,
+          clientY: 220,
+          bubbles: true,
+        })
+      );
+      window.dispatchEvent(
+        new PointerEvent('pointermove', {
+          pointerId: 101,
+          pointerType: 'touch',
+          clientX: 330,
+          clientY: 185,
+          bubbles: true,
+        })
+      );
+    });
+    await sleep(220);
+    const afterTouchDrag = await mPage.evaluate(() => window.__STARFORGE__.getSnapshot());
+    check(
+      afterTouchDrag.playerPos.x > 1.2,
+      `Expected relative touch drag right to steer ship right (playerPos.x > 1.2), got ${JSON.stringify(afterTouchDrag.playerPos)}`
+    );
+
+    // While Finger 1 (pointerId 101) is still held down, Finger 2 (pointerId 102) triggers Barrel Roll!
+    await mPage.evaluate(() => {
+      const rollBtn = document.getElementById('hud-roll-card');
+      const r = rollBtn.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      rollBtn.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerId: 102,
+          pointerType: 'touch',
+          clientX: cx,
+          clientY: cy,
+          bubbles: true,
+        })
+      );
+      window.dispatchEvent(
+        new PointerEvent('pointerup', {
+          pointerId: 102,
+          pointerType: 'touch',
+          clientX: cx,
+          clientY: cy,
+          bubbles: true,
+        })
+      );
+    });
+    await sleep(90);
+    const duringRollTouch = await mPage.evaluate(() => window.__STARFORGE__.getSnapshot());
+    check(duringRollTouch.rollActive === true, 'Expected touch pointerdown on #hud-roll-card to activate Barrel Roll immediately');
+    check(
+      duringRollTouch.playerPos.x < 10.5,
+      `Expected Finger 2 tapping bottom-right skill NOT to pull ship toward corner, got playerPos.x=${duringRollTouch.playerPos.x}`
+    );
+
+    // Move Finger 1 left while still active & verify steering still obeys Finger 1 cleanly, then cancel
+    await mPage.evaluate(() => {
+      window.dispatchEvent(
+        new PointerEvent('pointermove', {
+          pointerId: 101,
+          pointerType: 'touch',
+          clientX: 140,
+          clientY: 205,
+          bubbles: true,
+        })
+      );
+    });
+    await sleep(240);
+    const afterDragLeft = await mPage.evaluate(() => window.__STARFORGE__.getSnapshot());
+    check(
+      afterDragLeft.playerPos.x < afterTouchDrag.playerPos.x - 1.0,
+      `Expected Finger 1 still active after Finger 2 tap to steer left cleanly: before=${afterTouchDrag.playerPos.x}, after=${afterDragLeft.playerPos.x}`
+    );
+    await mPage.evaluate(() => {
+      window.dispatchEvent(
+        new PointerEvent('pointercancel', {
+          pointerId: 101,
+          pointerType: 'touch',
+          clientX: 140,
+          clientY: 205,
+          bubbles: true,
+        })
+      );
+    });
+    await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v7_mobile_03_landscape_combat.png') });
+    console.log('[e2e] Saved v7_mobile_03_landscape_combat.png');
+
+    // Stress-test top-center telemetry plaque with long Endless Wave label & 7-digit high score
+    const telStress = await mPage.evaluate(async () => {
+      const actEl = document.getElementById('hud-act-label');
+      const scoreEl = document.getElementById('hud-score-value');
+      const prevAct = actEl.textContent;
+      const prevScore = scoreEl.textContent;
+      actEl.textContent = '无尽深空 · WAVE 99';
+      scoreEl.textContent = '9,876,543';
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const box = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+      };
+      const pill = document.getElementById('mobile-fs-pill');
+      const pillVisible = pill && !pill.hidden && getComputedStyle(pill).display !== 'none';
+      const result = {
+        prevAct,
+        prevScore,
+        tel: box(document.querySelector('.hud-top-telemetry')),
+        act: box(actEl),
+        score: box(scoreEl),
+        leftStack: box(document.querySelector('.hud-left-stack')),
+        rightCluster: box(document.querySelector('.hud-cluster-tr')),
+        fsPill: pillVisible ? box(pill) : null,
+      };
+      return result;
+    });
+    await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v7_mobile_03b_highscore_stress.png') });
+    console.log('[e2e] Saved v7_mobile_03b_highscore_stress.png');
+    await mPage.evaluate(
+      ({ prevAct, prevScore }) => {
+        document.getElementById('hud-act-label').textContent = prevAct;
+        document.getElementById('hud-score-value').textContent = prevScore;
+      },
+      { prevAct: telStress.prevAct, prevScore: telStress.prevScore }
+    );
+    check(
+      telStress.tel &&
+        telStress.act &&
+        telStress.score &&
+        telStress.act.left >= telStress.tel.left + telStress.tel.width * 0.095 &&
+        telStress.act.right <= telStress.tel.right - telStress.tel.width * 0.095 &&
+        telStress.score.left >= telStress.tel.left + telStress.tel.width * 0.095 &&
+        telStress.score.right <= telStress.tel.right - telStress.tel.width * 0.095 &&
+        telStress.act.top >= telStress.tel.top + telStress.tel.height * 0.08 &&
+        telStress.score.bottom <= telStress.tel.bottom - telStress.tel.height * 0.08,
+      `Expected long Wave + 7-digit high score strictly inside .hud-top-telemetry cavity: ${JSON.stringify(telStress)}`
+    );
+    check(
+      !rectsOverlap(telStress.tel, telStress.leftStack) && !rectsOverlap(telStress.tel, telStress.rightCluster),
+      `Expected .hud-top-telemetry zero overlap with left/right HUD clusters: ${JSON.stringify(telStress)}`
+    );
+    if (telStress.fsPill) {
+      check(
+        !rectsOverlap(telStress.tel, telStress.fsPill),
+        `Expected .hud-top-telemetry above #mobile-fs-pill without overlap: tel=${JSON.stringify(telStress.tel)} pill=${JSON.stringify(telStress.fsPill)}`
+      );
+    }
+    const mobileToastRect = await mPage.evaluate(() => {
+      const toast = document.getElementById('trophy-toast');
+      if (!toast || !toast.matches(':popover-open')) return null;
+      const r = toast.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+    });
+    if (mobileToastRect) {
+      check(
+        mobileToastRect.top >= telStress.tel.bottom + 2,
+        `Expected mobile #trophy-toast below .hud-top-telemetry without overlap: telBottom=${telStress.tel.bottom}, toast=${JSON.stringify(mobileToastRect)}`
+      );
+    }
+
+    // Verify 3-column single-screen Upgrade cards in mobile landscape 844x390
+    await mPage.evaluate(() => window.__STARFORGE__.forceUpgradeModal());
+    await mPage.waitForFunction(() => document.getElementById('upgrade-dialog')?.hasAttribute('open'));
+    await sleep(220);
+    const mobileUpgrade = await mPage.evaluate(() => {
+      const cards = Array.from(document.querySelectorAll('#upgrade-cards-grid .chip-card')).map((el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+      });
+      return {
+        hintText: document.getElementById('upgrade-status-hint')?.textContent?.trim() || '',
+        cards,
+      };
+    });
+    check(mobileUpgrade.cards.length === 3, `Expected 3 upgrade cards on mobile, got ${mobileUpgrade.cards.length}`);
+    check(
+      mobileUpgrade.cards[0].left < mobileUpgrade.cards[1].left &&
+        mobileUpgrade.cards[1].left < mobileUpgrade.cards[2].left,
+      `Expected 3 upgrade cards arranged in single horizontal row on mobile landscape: ${JSON.stringify(mobileUpgrade.cards)}`
+    );
+    for (let i = 0; i < mobileUpgrade.cards.length; i++) {
+      await assertRectFitsViewport(mobileUpgrade.cards[i], 844, 390, `Mobile upgrade card #${i + 1}`);
+    }
+    await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v7_mobile_04_landscape_upgrade.png') });
+    console.log('[e2e] Saved v7_mobile_04_landscape_upgrade.png');
+
+    // Select upgrade card, verify mobile Pause & Settings zero-scroll safe bounds, then test visibilitychange auto-pause
+    await mPage.locator('#upgrade-cards-grid .chip-card').first().click();
+    await mPage.waitForFunction(() => !document.getElementById('upgrade-dialog')?.hasAttribute('open'));
+    await sleep(180);
+
+    await mPage.click('#hud-pause-btn');
+    await mPage.waitForFunction(() => document.getElementById('pause-dialog')?.hasAttribute('open'));
+    await sleep(220);
+    const mobilePause = await mPage.evaluate(() => {
+      const box = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+      };
+      const shell = document.querySelector('#pause-dialog .pause-shell');
+      const inner = shell?.querySelector('.dialog-inner');
+      const buttons = ['resume', 'settings', 'restart', 'hangar'].map((v) => ({
+        val: v,
+        rect: box(shell?.querySelector(`button[value="${v}"]`)),
+      }));
+      const keycap = shell?.querySelector('.pause-keycap');
+      return {
+        shell: box(shell),
+        topBar: box(shell?.querySelector('.dialog-top-bar')),
+        overflowY: inner ? inner.scrollHeight - inner.clientHeight : 0,
+        keycapDisplay: keycap ? getComputedStyle(keycap).display : '',
+        buttons,
+      };
+    });
+    check(
+      mobilePause.overflowY <= 2,
+      `Expected zero vertical scroll overflow in mobile Pause dialog, got ${mobilePause.overflowY}px`
+    );
+    check(
+      mobilePause.keycapDisplay === 'none',
+      `Expected ESC .pause-keycap hidden on touch mobile Pause dialog, got ${mobilePause.keycapDisplay}`
+    );
+    check(
+      mobilePause.shell &&
+        mobilePause.topBar &&
+        mobilePause.topBar.top >= mobilePause.shell.top + mobilePause.shell.height * 0.125,
+      `Expected mobile Pause top bar inside modal_frame_sci_fi top cyan notch: ${JSON.stringify(mobilePause)}`
+    );
+    for (const btn of mobilePause.buttons) {
+      check(
+        btn.rect &&
+          btn.rect.width > 0 &&
+          btn.rect.height > 0 &&
+          btn.rect.bottom <= mobilePause.shell.bottom - mobilePause.shell.height * 0.125 &&
+          btn.rect.left >= mobilePause.shell.left + mobilePause.shell.width * 0.06 &&
+          btn.rect.right <= mobilePause.shell.right - mobilePause.shell.width * 0.06,
+        `Expected mobile Pause button "${btn.val}" strictly inside metallic frame: shell=${JSON.stringify(mobilePause.shell)} btn=${JSON.stringify(btn.rect)}`
+      );
+    }
+    await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v7_mobile_05_landscape_pause.png') });
+    console.log('[e2e] Saved v7_mobile_05_landscape_pause.png');
+
+    await mPage.click('#pause-dialog button[value="settings"]');
+    await mPage.waitForFunction(() => document.getElementById('settings-dialog')?.hasAttribute('open'));
+    await sleep(220);
+    const mobileSettings = await mPage.evaluate(() => {
+      const box = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+      };
+      const shell = document.querySelector('#settings-dialog .settings-shell');
+      const inner = shell?.querySelector('.dialog-inner');
+      const gfxPills = Array.from(shell?.querySelectorAll('.settings-gfx-btn') || []).map((b) => ({
+        text: b.textContent?.trim(),
+        scrollW: b.scrollWidth,
+        clientW: b.clientWidth,
+      }));
+      const hotkeyStrip = shell?.querySelector('.settings-hotkey-strip');
+      const desktopOnlyRow = shell?.querySelector('.settings-row.is-desktop-only');
+      return {
+        shell: box(shell),
+        topBar: box(shell?.querySelector('.dialog-top-bar')),
+        confirmBtn: box(shell?.querySelector('.dialog-actions button[value="close"]')),
+        overflowY: inner ? inner.scrollHeight - inner.clientHeight : 0,
+        scrollTop: inner ? inner.scrollTop : -1,
+        hotkeyDisplay: hotkeyStrip ? getComputedStyle(hotkeyStrip).display : '',
+        desktopRowDisplay: desktopOnlyRow ? getComputedStyle(desktopOnlyRow).display : '',
+        gfxPills,
+      };
+    });
+    check(
+      mobileSettings.overflowY <= 2 && mobileSettings.scrollTop === 0,
+      `Expected zero vertical scroll overflow & scrollTop=0 in mobile Settings dialog, got overflow=${mobileSettings.overflowY}px scrollTop=${mobileSettings.scrollTop}`
+    );
+    check(
+      mobileSettings.shell &&
+        mobileSettings.topBar &&
+        mobileSettings.confirmBtn &&
+        mobileSettings.topBar.top >= mobileSettings.shell.top + mobileSettings.shell.height * 0.125 &&
+        mobileSettings.confirmBtn.bottom <= mobileSettings.shell.bottom - mobileSettings.shell.height * 0.125,
+      `Expected mobile Settings header & confirm button strictly inside modal_frame_sci_fi notches: ${JSON.stringify(mobileSettings)}`
+    );
+    check(
+      mobileSettings.hotkeyDisplay === 'none' && mobileSettings.desktopRowDisplay === 'none',
+      `Expected desktop-only rows/hotkeys hidden on mobile Settings: hotkey=${mobileSettings.hotkeyDisplay} row=${mobileSettings.desktopRowDisplay}`
+    );
+    for (const pill of mobileSettings.gfxPills) {
+      check(
+        pill.scrollW <= pill.clientW + 1,
+        `Expected mobile Settings pill "${pill.text}" zero horizontal clipping: scrollW=${pill.scrollW} clientW=${pill.clientW}`
+      );
+    }
+    await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v7_mobile_06_landscape_settings.png') });
+    console.log('[e2e] Saved v7_mobile_06_landscape_settings.png');
+
+    await mPage.click('#settings-dialog button[value="close"]');
+    await mPage.waitForFunction(() => document.getElementById('pause-dialog')?.hasAttribute('open'));
+    await mPage.click('#pause-dialog button[value="resume"]');
+    await mPage.waitForFunction(() => !document.getElementById('pause-dialog')?.hasAttribute('open'));
+    await sleep(160);
+
+    await mPage.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await sleep(160);
+    const afterBgSnap = await mPage.evaluate(() => window.__STARFORGE__.getSnapshot());
+    check(
+      afterBgSnap.mode === 'paused' && afterBgSnap.dialogs.pauseOpen === true,
+      `Expected visibilitychange hidden to auto-pause combat, got ${JSON.stringify(afterBgSnap.mode)}`
+    );
+    await mobileContext.close();
+    passedChecks += 18;
+
     // ==================== STAGE 8: Zero Error Invariant ====================
     console.log('[e2e] Stage 8: Zero HTTP/Page/Console Error Verification...');
     check(httpErrors.length === 0, `HTTP >=400 failures detected: ${JSON.stringify(httpErrors)}`);

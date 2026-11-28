@@ -937,6 +937,8 @@ export class EnvironmentSystem {
   private envRenderTarget: THREE.WebGLRenderTarget | null = null;
   private initialized = false;
   private disposed = false;
+  private mobileMode = false;
+  private backgroundPaused = false;
 
   private mode: EnvMode = 'boot';
   private currentAct = 1;
@@ -1387,6 +1389,35 @@ export class EnvironmentSystem {
     this.cycloramaMat.uniforms.uTexMix.value = 1.0;
     this.currentVistaKey = this.targetVistaKey;
     this.vistaBlend = 1.0;
+    this.syncHangarVideoPlayback();
+    this.syncActVideosPlayback();
+  }
+
+  setMobileMode(mobile: boolean): void {
+    this.mobileMode = mobile;
+    if (!mobile || this.disposed) return;
+    for (const slot of this.actVideos.values()) {
+      const isNeededNow = this.mode === 'combat' && this.currentAct === slot.act;
+      if (!isNeededNow) {
+        slot.video.preload = 'none';
+      }
+    }
+  }
+
+  pauseVideosForBackground(): void {
+    this.backgroundPaused = true;
+    if (this.hangarVideoEl && !this.hangarVideoEl.paused) {
+      this.hangarVideoEl.pause();
+    }
+    for (const slot of this.actVideos.values()) {
+      if (!slot.video.paused) {
+        slot.video.pause();
+      }
+    }
+  }
+
+  resumeVideosFromBackground(): void {
+    this.backgroundPaused = false;
     this.syncHangarVideoPlayback();
     this.syncActVideosPlayback();
   }
@@ -1842,7 +1873,7 @@ export class EnvironmentSystem {
       video.playsInline = true;
       video.setAttribute('playsinline', '');
       video.setAttribute('webkit-playsinline', '');
-      video.preload = spec.preload;
+      video.preload = this.mobileMode ? 'none' : spec.preload;
       video.crossOrigin = 'anonymous';
 
       const slot: ActVideoSlot = {
@@ -1879,10 +1910,13 @@ export class EnvironmentSystem {
   }
 
   private syncActVideosPlayback(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.backgroundPaused) return;
     for (const slot of this.actVideos.values()) {
       const shouldPlay = this.mode === 'combat' && this.currentAct === slot.act;
       if (shouldPlay) {
+        if (this.mobileMode && slot.video.preload === 'none') {
+          slot.video.preload = 'auto';
+        }
         if (slot.video.paused) {
           const playPromise = slot.video.play();
           if (playPromise && typeof playPromise.catch === 'function') {
@@ -1915,7 +1949,7 @@ export class EnvironmentSystem {
 
   private syncHangarVideoPlayback(): void {
     const video = this.hangarVideoEl;
-    if (!video || this.disposed) return;
+    if (!video || this.disposed || this.backgroundPaused) return;
     const shouldPlay = this.mode === 'hangar' || this.mode === 'boot';
     if (shouldPlay) {
       if (video.paused) {
