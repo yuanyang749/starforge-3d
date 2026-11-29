@@ -65,8 +65,19 @@ body {
   font-family: var(--font-display);
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
+}
+
+img,
+svg {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
 }
 
 [hidden] {
@@ -677,6 +688,10 @@ button {
   font: inherit;
   color: inherit;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
   border: 1px solid var(--panel-border);
   background: rgba(11, 22, 46, 0.85);
   transition: transform 150ms ease-out, scale 140ms ease-out, box-shadow 160ms ease-out, border-color 160ms ease-out, background-color 160ms ease-out;
@@ -7253,6 +7268,12 @@ body[data-mobile='true'][data-orientation='landscape'] .topbar-action-btn.is-hud
 }
 
 /* Ergonomic Circular Thumb-Arc Skill Buttons */
+body[data-mobile='true'][data-orientation='landscape'] .hud-cluster-tl,
+body[data-mobile='true'][data-orientation='landscape'] .hud-cluster-tr .topbar-action-btn,
+body[data-mobile='true'][data-orientation='landscape'] .mobile-fs-pill {
+  touch-action: none;
+}
+
 body[data-mobile='true'][data-orientation='landscape'] .hud-cluster-br {
   right: max(0.85rem, env(safe-area-inset-right));
   bottom: max(0.7rem, env(safe-area-inset-bottom));
@@ -7261,6 +7282,7 @@ body[data-mobile='true'][data-orientation='landscape'] .hud-cluster-br {
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .skill-card {
+  touch-action: none;
   width: 68px;
   height: 68px;
   min-block-size: 68px;

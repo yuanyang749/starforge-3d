@@ -1941,31 +1941,30 @@ export class Game {
 
     this.els['hud-pause-btn'].addEventListener('click', () => this.openPauseDialog());
 
-    this.els['hud-roll-card'].addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'touch') return;
-      e.stopPropagation();
-      e.preventDefault();
-      this.sound.unlock();
-      this.lastTouchSkillAt = performance.now();
-      this.tryBarrelRoll();
-    });
-    this.els['hud-roll-card'].addEventListener('click', () => {
-      if (performance.now() - this.lastTouchSkillAt < 450) return;
-      this.tryBarrelRoll();
-    });
-
-    this.els['hud-ult-card'].addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'touch') return;
-      e.stopPropagation();
-      e.preventDefault();
-      this.sound.unlock();
-      this.lastTouchSkillAt = performance.now();
-      this.tryUltimate();
-    });
-    this.els['hud-ult-card'].addEventListener('click', () => {
-      if (performance.now() - this.lastTouchSkillAt < 450) return;
-      this.tryUltimate();
-    });
+    for (const [btn, trigger] of [
+      [this.els['hud-roll-card'], () => this.tryBarrelRoll()],
+      [this.els['hud-ult-card'], () => this.tryUltimate()],
+    ] as const) {
+      btn.addEventListener('pointerdown', (e) => {
+        if (e.pointerType !== 'touch') return;
+        e.stopPropagation();
+        e.preventDefault();
+        this.sound.unlock();
+        this.lastTouchSkillAt = performance.now();
+        trigger();
+      });
+      btn.addEventListener(
+        'touchstart',
+        (e) => {
+          if (e.cancelable) e.preventDefault();
+        },
+        { passive: false }
+      );
+      btn.addEventListener('click', () => {
+        if (performance.now() - this.lastTouchSkillAt < 450) return;
+        trigger();
+      });
+    }
 
     // Multi-touch isolated & mouse/pen pointer input for aiming, manual fire & Hangar turntable inspection
     this.canvas.addEventListener('pointerdown', (e) => {
@@ -2145,7 +2144,14 @@ export class Game {
     window.addEventListener('pointercancel', releaseTouchOrPointer);
     this.canvas.addEventListener('lostpointercapture', releaseTouchOrPointer);
 
-    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('dragstart', (e) => e.preventDefault());
+    window.addEventListener('selectstart', (e) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+        e.preventDefault();
+      }
+    });
 
     // Keyboard controls
     window.addEventListener('keydown', (e) => {

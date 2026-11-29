@@ -2443,6 +2443,45 @@ async function runTests() {
       `Expected Mobile Act 1 scene luminance matching PC OutputPass brightness (meanLuma >= 42), got ${mobileAct1Stats.meanLuma.toFixed(2)}`
     );
 
+    // Verify anti-long-press / anti-image-download protection on combat HUD & icons
+    const touchGuardCheck = await mPage.evaluate(() => {
+      const rollCard = document.getElementById('hud-roll-card');
+      const ultCard = document.getElementById('hud-ult-card');
+      const rollIcon = rollCard?.querySelector('.skill-card-icon');
+      const shipBadge = document.getElementById('hud-ship-badge');
+      const tlCluster = document.getElementById('hud-cluster-tl');
+      const ctxRoll = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      const ctxTl = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      const dragIcon = new Event('dragstart', { bubbles: true, cancelable: true });
+      rollCard.dispatchEvent(ctxRoll);
+      tlCluster.dispatchEvent(ctxTl);
+      rollIcon.dispatchEvent(dragIcon);
+      return {
+        rollIconPointer: rollIcon ? getComputedStyle(rollIcon).pointerEvents : '',
+        rollIconSelect: rollIcon ? getComputedStyle(rollIcon).userSelect : '',
+        badgePointer: shipBadge ? getComputedStyle(shipBadge).pointerEvents : '',
+        rollTouchAction: rollCard ? getComputedStyle(rollCard).touchAction : '',
+        ultTouchAction: ultCard ? getComputedStyle(ultCard).touchAction : '',
+        ctxRollPrevented: ctxRoll.defaultPrevented,
+        ctxTlPrevented: ctxTl.defaultPrevented,
+        dragIconPrevented: dragIcon.defaultPrevented,
+      };
+    });
+    check(
+      touchGuardCheck.rollIconPointer === 'none' && touchGuardCheck.badgePointer === 'none',
+      `Expected all HUD icons non-hittable for OS image menu (pointerEvents="none"), got ${JSON.stringify(touchGuardCheck)}`
+    );
+    check(
+      touchGuardCheck.rollIconSelect === 'none' &&
+        touchGuardCheck.rollTouchAction === 'none' &&
+        touchGuardCheck.ultTouchAction === 'none',
+      `Expected combat skill buttons userSelect="none" and touchAction="none", got ${JSON.stringify(touchGuardCheck)}`
+    );
+    check(
+      touchGuardCheck.ctxRollPrevented && touchGuardCheck.ctxTlPrevented && touchGuardCheck.dragIconPrevented,
+      `Expected global contextmenu and dragstart prevented across HUD elements, got ${JSON.stringify(touchGuardCheck)}`
+    );
+
     // Stress-test top-center telemetry plaque with long Endless Wave label & 7-digit high score
     const telStress = await mPage.evaluate(async () => {
       const actEl = document.getElementById('hud-act-label');
