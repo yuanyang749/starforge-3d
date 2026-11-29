@@ -521,6 +521,7 @@ async function runTests() {
         controlTip: box('#hangar-control-tip'),
         controlTipText: document.getElementById('hangar-control-tip')?.innerText?.trim() || '',
         launchBtn: box('#hangar-launch-btn'),
+        launchSubDisplay: getComputedStyle(document.getElementById('hangar-launch-sub')).display,
         rightScrollOverflowY:
           (document.querySelector('.hangar-right-col .panel-scroll-inner')?.scrollHeight ?? 0) -
           (document.querySelector('.hangar-right-col .panel-scroll-inner')?.clientHeight ?? 0),
@@ -536,6 +537,10 @@ async function runTests() {
     await assertRectFitsViewport(hangarLayout1440.loreBox, 1440, 900, 'Hangar lore at 1440x900');
     await assertRectFitsViewport(hangarLayout1440.controlTip, 1440, 900, 'Hangar mouse control tip at 1440x900');
     await assertRectFitsViewport(hangarLayout1440.launchBtn, 1440, 900, 'Hangar launch button at 1440x900');
+    check(
+      hangarLayout1440.launchSubDisplay === 'none',
+      `Expected #hangar-launch-sub hidden on desktop, got display=${hangarLayout1440.launchSubDisplay}`
+    );
     check(
       hangarLayout1440.controlTipText.includes('鼠标') &&
         hangarLayout1440.controlTip.bottom <= hangarLayout1440.launchBtn.top + 1,
@@ -1686,6 +1691,7 @@ async function runTests() {
         loreBox: box('#hangar-lore'),
         controlTip: box('#hangar-control-tip'),
         launchBtn: box('#hangar-launch-btn'),
+        launchSubDisplay: getComputedStyle(document.getElementById('hangar-launch-sub')).display,
         rightScrollOverflowY:
           (document.querySelector('.hangar-right-col .panel-scroll-inner')?.scrollHeight ?? 0) -
           (document.querySelector('.hangar-right-col .panel-scroll-inner')?.clientHeight ?? 0),
@@ -2116,6 +2122,7 @@ async function runTests() {
     check(mobileBoot.guardHidden === true, 'Expected #portrait-guard dismissed on landscape bootloader');
     check(
       mobileBoot.consoleBox &&
+        mobileBoot.consoleBox.height >= 340 &&
         mobileBoot.consoleBox.top >= 0 &&
         mobileBoot.consoleBox.bottom <= 390 &&
         mobileBoot.logo &&
@@ -2125,7 +2132,7 @@ async function runTests() {
         mobileBoot.enterBtn.bottom <= mobileBoot.consoleBox.bottom - mobileBoot.consoleBox.height * 0.135 &&
         mobileBoot.logBox.left >= mobileBoot.consoleBox.left + mobileBoot.consoleBox.width * 0.075 &&
         mobileBoot.logBox.right <= mobileBoot.consoleBox.right - mobileBoot.consoleBox.width * 0.075,
-      `Expected mobile landscape bootloader content strictly inside modal_frame_sci_fi cyan border: ${JSON.stringify(mobileBoot)}`
+      `Expected taller mobile landscape bootloader (${Math.round(mobileBoot.consoleBox?.height || 0)}px) strictly inside modal_frame_sci_fi cyan border: ${JSON.stringify(mobileBoot)}`
     );
     await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v7_mobile_01b_landscape_bootloader.png') });
     console.log('[e2e] Saved v7_mobile_01b_landscape_bootloader.png');
@@ -2152,7 +2159,11 @@ async function runTests() {
         leftTitle: box(document.querySelector('.hangar-left-col .panel-header h2')),
         rightCode: box(document.getElementById('hangar-ship-code')),
         launchBtn: box(document.getElementById('hangar-launch-btn')),
+        launchSubDisplay: getComputedStyle(document.getElementById('hangar-launch-sub')).display,
         modeDock: box(document.getElementById('hangar-mode-selector')),
+        modeDockBadgeDisplay: getComputedStyle(document.querySelector('#hangar-mode-arcade .mode-dock-badge')).display,
+        modeDockCodeDisplay: getComputedStyle(document.querySelector('#hangar-mode-arcade .mode-dock-code')).display,
+        modeDockDescDisplay: getComputedStyle(document.querySelector('#hangar-mode-arcade .mode-dock-desc')).display,
         leftScrollOverflowY: leftInner ? leftInner.scrollHeight - leftInner.clientHeight : 0,
         rightScrollOverflowY: rightInner ? rightInner.scrollHeight - rightInner.clientHeight : 0,
         fpsDisplay: getComputedStyle(document.getElementById('fps-hud')).display,
@@ -2197,8 +2208,20 @@ async function runTests() {
       await assertRectFitsViewport(mobileHangar.ships[i], 844, 390, `Mobile ship card #${i + 1}`);
     }
     check(
-      !rectsOverlap(mobileHangar.launchBtn, mobileHangar.modeDock),
-      'Expected mobile launch button not to overlap mode dock'
+      mobileHangar.launchSubDisplay === 'none',
+      `Expected #hangar-launch-sub hidden on mobile, got display=${mobileHangar.launchSubDisplay}`
+    );
+    check(
+      mobileHangar.modeDockBadgeDisplay !== 'none' &&
+        mobileHangar.modeDockCodeDisplay === 'none' &&
+        mobileHangar.modeDockDescDisplay === 'none',
+      `Expected mobile mode dock badges visible while code/desc stay hidden: badge=${mobileHangar.modeDockBadgeDisplay} code=${mobileHangar.modeDockCodeDisplay} desc=${mobileHangar.modeDockDescDisplay}`
+    );
+    check(
+      !rectsOverlap(mobileHangar.launchBtn, mobileHangar.modeDock) &&
+        !rectsOverlap(mobileHangar.leftCol, mobileHangar.modeDock) &&
+        !rectsOverlap(mobileHangar.rightCol, mobileHangar.modeDock),
+      `Expected mobile launch button and side panels not to overlap mode dock: ${JSON.stringify({ leftCol: mobileHangar.leftCol, modeDock: mobileHangar.modeDock, rightCol: mobileHangar.rightCol })}`
     );
     await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v7_mobile_02_landscape_hangar.png') });
     console.log('[e2e] Saved v7_mobile_02_landscape_hangar.png');
@@ -2214,10 +2237,13 @@ async function runTests() {
       Array.from(document.querySelectorAll('#hangar-ship-list .hangar-ship-card')).map((el) => {
         const base = el.querySelector('.slot-frame-base');
         const active = el.querySelector('.slot-frame-active');
+        const spot = el.querySelector(':scope > .ui-spotlight');
         return {
           selected: el.classList.contains('is-selected'),
           baseOpacity: base ? parseFloat(getComputedStyle(base).opacity) : -1,
+          baseFilter: base ? getComputedStyle(base).filter : '',
           activeOpacity: active ? parseFloat(getComputedStyle(active).opacity) : -1,
+          spotlightDisplay: spot ? getComputedStyle(spot).display : 'missing',
           outlineStyle: getComputedStyle(el).outlineStyle,
         };
       })
@@ -2232,16 +2258,84 @@ async function runTests() {
     );
     for (const [idx, st] of mobileShipStates.entries()) {
       check(
+        st.spotlightDisplay === 'none',
+        `Expected .hangar-ship-card > .ui-spotlight hidden (zero blue phantom box) on card #${idx}, got ${st.spotlightDisplay}`
+      );
+      check(
         st.outlineStyle === 'none',
         `Expected zero focus outline on mobile ship card #${idx}, got ${st.outlineStyle}`
       );
       if (idx !== 2) {
         check(
-          st.selected === false && st.activeOpacity === 0 && st.baseOpacity < 0.7,
-          `Expected unselected ship card #${idx} muted standby without blue/amber active highlight: ${JSON.stringify(st)}`
+          st.selected === false &&
+            st.activeOpacity === 0 &&
+            st.baseOpacity < 0.7 &&
+            st.baseFilter.includes('grayscale'),
+          `Expected unselected ship card #${idx} grayscale standby without blue/amber active highlight: ${JSON.stringify(st)}`
         );
       }
     }
+
+    // Verify mobile landscape Pilot Guide dialog (#guide-dialog): zero outer scroll, starts at scrollTop=0, touch copy only, safe closeX
+    await mPage.click('#hangar-guide-btn');
+    await mPage.waitForFunction(() => document.getElementById('guide-dialog')?.hasAttribute('open'));
+    await sleep(220);
+    const mobileGuide = await mPage.evaluate(() => {
+      const box = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+      };
+      const dialog = document.getElementById('guide-dialog');
+      const shell = dialog?.querySelector('.guide-shell');
+      const inner = shell?.querySelector('.dialog-inner');
+      const panelControls = document.getElementById('guide-panel-controls');
+      const actions = shell?.querySelector('.dialog-actions');
+      return {
+        dialogOverflowY: dialog ? dialog.scrollHeight - dialog.clientHeight : 0,
+        shellOverflowY: shell ? shell.scrollHeight - shell.clientHeight : 0,
+        dialogScrollTop: dialog ? dialog.scrollTop : -1,
+        shellScrollTop: shell ? shell.scrollTop : -1,
+        innerScrollTop: inner ? inner.scrollTop : -1,
+        panelScrollTop: panelControls ? panelControls.scrollTop : -1,
+        shell: box(shell),
+        closeX: box(shell?.querySelector('.dialog-close-x')),
+        actionsDisplay: actions ? getComputedStyle(actions).display : '',
+        controlsText: panelControls?.innerText?.trim() || '',
+      };
+    });
+    check(
+      mobileGuide.dialogOverflowY <= 2 && mobileGuide.shellOverflowY <= 2,
+      `Expected ZERO outer scrollbar on mobile #guide-dialog / .guide-shell, got dialog=${mobileGuide.dialogOverflowY}px shell=${mobileGuide.shellOverflowY}px`
+    );
+    check(
+      mobileGuide.dialogScrollTop === 0 &&
+        mobileGuide.shellScrollTop === 0 &&
+        mobileGuide.innerScrollTop === 0 &&
+        mobileGuide.panelScrollTop === 0,
+      `Expected mobile #guide-dialog anchored at scrollTop=0 on open, got ${JSON.stringify(mobileGuide)}`
+    );
+    check(
+      mobileGuide.controlsText.includes('单指') &&
+        mobileGuide.controlsText.includes('翻滚按钮') &&
+        !/WASD|鼠标|SHIFT|SPACE|方向键/.test(mobileGuide.controlsText),
+      `Expected mobile #guide-panel-controls to show touch guidance without PC keys, got "${mobileGuide.controlsText}"`
+    );
+    check(
+      mobileGuide.actionsDisplay === 'none',
+      `Expected redundant bottom .dialog-actions hidden on mobile Guide dialog, got ${mobileGuide.actionsDisplay}`
+    );
+    check(
+      mobileGuide.shell &&
+        mobileGuide.closeX &&
+        mobileGuide.closeX.right <= mobileGuide.shell.right - mobileGuide.shell.width * 0.1,
+      `Expected mobile Guide close button inward (>=10% from right edge) away from corner bevel: ${JSON.stringify(mobileGuide)}`
+    );
+    await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v7_mobile_08_landscape_guide.png') });
+    console.log('[e2e] Saved v7_mobile_08_landscape_guide.png');
+    await mPage.click('#guide-dialog .dialog-close-x');
+    await mPage.waitForFunction(() => !document.getElementById('guide-dialog')?.hasAttribute('open'));
+    await sleep(160);
 
     // Verify mobile landscape Trophy gallery has generous scrollable card list height (>= 150px)
     await mPage.click('#hangar-trophy-btn');
@@ -2655,14 +2749,17 @@ async function runTests() {
       }));
       const hotkeyStrip = shell?.querySelector('.settings-hotkey-strip');
       const desktopOnlyRow = shell?.querySelector('.settings-row.is-desktop-only');
+      const keyHintEl = shell?.querySelector('.settings-sub-label .key-hint-text');
       return {
         shell: box(shell),
         topBar: box(shell?.querySelector('.dialog-top-bar')),
+        closeX: box(shell?.querySelector('.dialog-close-x')),
         confirmBtn: box(shell?.querySelector('.dialog-actions button[value="close"]')),
         overflowY: inner ? inner.scrollHeight - inner.clientHeight : 0,
         scrollTop: inner ? inner.scrollTop : -1,
         hotkeyDisplay: hotkeyStrip ? getComputedStyle(hotkeyStrip).display : '',
         desktopRowDisplay: desktopOnlyRow ? getComputedStyle(desktopOnlyRow).display : '',
+        gfxKeyHintDisplay: keyHintEl ? getComputedStyle(keyHintEl).display : '',
         gfxPills,
       };
     });
@@ -2673,14 +2770,18 @@ async function runTests() {
     check(
       mobileSettings.shell &&
         mobileSettings.topBar &&
+        mobileSettings.closeX &&
         mobileSettings.confirmBtn &&
         mobileSettings.topBar.top >= mobileSettings.shell.top + mobileSettings.shell.height * 0.125 &&
-        mobileSettings.confirmBtn.bottom <= mobileSettings.shell.bottom - mobileSettings.shell.height * 0.125,
-      `Expected mobile Settings header & confirm button strictly inside modal_frame_sci_fi notches: ${JSON.stringify(mobileSettings)}`
+        mobileSettings.confirmBtn.bottom <= mobileSettings.shell.bottom - mobileSettings.shell.height * 0.125 &&
+        mobileSettings.closeX.right <= mobileSettings.shell.right - mobileSettings.shell.width * 0.1,
+      `Expected mobile Settings header, inward close button (>=10%) & confirm button strictly inside modal_frame_sci_fi notches: ${JSON.stringify(mobileSettings)}`
     );
     check(
-      mobileSettings.hotkeyDisplay === 'none' && mobileSettings.desktopRowDisplay === 'none',
-      `Expected desktop-only rows/hotkeys hidden on mobile Settings: hotkey=${mobileSettings.hotkeyDisplay} row=${mobileSettings.desktopRowDisplay}`
+      mobileSettings.hotkeyDisplay === 'none' &&
+        mobileSettings.desktopRowDisplay === 'none' &&
+        mobileSettings.gfxKeyHintDisplay === 'none',
+      `Expected desktop-only rows/hotkeys/[G] hint hidden on mobile Settings: hotkey=${mobileSettings.hotkeyDisplay} row=${mobileSettings.desktopRowDisplay} keyHint=${mobileSettings.gfxKeyHintDisplay}`
     );
     for (const pill of mobileSettings.gfxPills) {
       check(

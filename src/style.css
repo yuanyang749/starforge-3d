@@ -526,6 +526,7 @@ body[data-screen='hangar'] .topbar-right {
   inset: 0;
   z-index: 1;
   pointer-events: none;
+  opacity: 0;
   border: 1.5px solid rgba(0, 240, 255, 0.72);
   background:
     radial-gradient(circle at var(--mouse-x, 50%) var(--mouse-y, 50%), rgba(0, 240, 255, 0.16), transparent 68%),
@@ -542,7 +543,7 @@ body[data-screen='hangar'] .topbar-right {
   );
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
-  transition: --spot-inner 0.2s ease-out, --spot-outer 0.2s ease-out;
+  transition: opacity 160ms ease-out, --spot-inner 0.2s ease-out, --spot-outer 0.2s ease-out;
 }
 
 .ui-spotlight.is-amber {
@@ -559,9 +560,19 @@ body[data-screen='hangar'] .topbar-right {
     repeating-linear-gradient(60deg, rgba(255, 179, 71, 0.05) 0 1px, transparent 1px 10px);
 }
 
-[data-spotlight]:hover {
-  --spot-inner: 55px;
-  --spot-outer: 185px;
+@media (hover: hover) and (pointer: fine) {
+  [data-spotlight]:hover {
+    --spot-inner: 55px;
+    --spot-outer: 185px;
+  }
+
+  [data-spotlight]:hover > .ui-spotlight {
+    opacity: 1;
+  }
+}
+
+body[data-touch='true'] .ui-spotlight {
+  display: none !important;
 }
 
 .ui-sheen {
@@ -646,7 +657,10 @@ button:hover:not(:disabled) .ui-sheen::after {
   inset: 13.5% 7% 4.5% 7%;
 }
 
-.hangar-ship-card > .ui-spotlight,
+.hangar-ship-card > .ui-spotlight {
+  display: none !important;
+}
+
 .skill-card > .ui-spotlight {
   inset: 16% 6.5% 16% 7.2%;
   border-radius: 4px;
@@ -1552,8 +1566,8 @@ button:disabled {
 }
 
 .hangar-ship-card .slot-frame-base {
-  opacity: 0.56;
-  filter: saturate(0.22) brightness(0.72);
+  opacity: 0.62;
+  filter: grayscale(1) brightness(0.68) contrast(1.06);
   transition: opacity 180ms ease-out, filter 180ms ease-out;
 }
 
@@ -1580,12 +1594,12 @@ button:disabled {
   }
 
   .hangar-ship-card:hover:not(:disabled) .slot-frame-base {
-    opacity: 0.88;
-    filter: saturate(0.85) brightness(0.95);
+    opacity: 0.72;
+    filter: grayscale(0.85) brightness(0.84);
   }
 
   .hangar-ship-card:hover:not(:disabled) .slot-frame-active {
-    opacity: 0.62;
+    opacity: 0.56;
   }
 }
 
@@ -2320,22 +2334,25 @@ body[data-touch='true'] .hangar-ship-card:hover:not(:disabled) {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.14rem;
+  gap: 0;
   text-align: center;
 }
 
 .launch-plate-title {
+  display: block;
   font-family: var(--font-game);
-  font-size: 1.22rem;
-  line-height: 1.06;
+  font-size: 1.34rem;
+  line-height: 1.05;
   font-weight: 800;
-  letter-spacing: 0.16em;
-  text-indent: 0.16em;
+  letter-spacing: 0.18em;
+  text-indent: 0.18em;
+  transform: translateY(0.15em);
   color: #fff7ed;
   text-shadow: 0 0 14px rgba(255, 179, 71, 0.85), 0 2px 4px rgba(0, 0, 0, 0.72);
 }
 
 .launch-plate-sub {
+  display: none;
   font-family: var(--font-mono);
   font-size: 0.6rem;
   line-height: 1.05;
@@ -5192,10 +5209,7 @@ dialog[open]::backdrop {
     padding-inline: 14%;
   }
   .launch-plate-title {
-    font-size: 1.04rem;
-  }
-  .launch-plate-sub {
-    font-size: 0.54rem;
+    font-size: 1.14rem;
   }
   .hud-left-stack {
     left: 1rem;
@@ -6860,54 +6874,58 @@ body[data-mobile='true'] #hud-controls-legend {
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .boot-console {
-  width: min(596px, 88dvw);
-  max-height: 94dvh;
-  padding: clamp(44px, 12.2dvh, 52px) clamp(42px, 8.6%, 56px) clamp(48px, 13.2dvh, 56px);
+  width: min(632px, 90dvw);
+  height: min(362px, 95dvh);
+  max-height: 95dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(50px, 14.2dvh, 56px) clamp(48px, 8.8%, 62px) clamp(50px, 14.2dvh, 56px);
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .boot-console-inner {
-  gap: 0.26rem;
+  gap: 0.36rem;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .boot-logo {
-  width: 68px;
+  width: 82px;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .boot-title {
-  font-size: 1.04rem;
-  line-height: 1.16;
+  font-size: 1.16rem;
+  line-height: 1.18;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .boot-subtitle {
-  font-size: 0.6rem;
-  line-height: 1.16;
+  font-size: 0.64rem;
+  line-height: 1.18;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .boot-progress-wrap {
-  gap: 0.5rem;
+  gap: 0.52rem;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .boot-progress-track {
-  height: 8px;
+  height: 9px;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .boot-progress-pct {
-  font-size: 0.72rem;
-  min-width: 2.6rem;
+  font-size: 0.76rem;
+  min-width: 2.75rem;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .boot-log {
-  height: 52px;
-  padding: 4px 9px;
-  font-size: 10px;
-  line-height: 14px;
+  height: clamp(60px, 18.8dvh, 76px);
+  padding: 6px 10px;
+  font-size: 10.5px;
+  line-height: 16px;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .boot-enter-btn {
-  min-width: 224px;
-  margin-top: 0.04rem;
-  padding: 0.44rem 1.08rem;
-  font-size: 0.76rem;
+  min-width: 240px;
+  margin-top: 0.08rem;
+  padding: 0.5rem 1.24rem;
+  font-size: 0.8rem;
 }
 
 /* Mobile Landscape Hangar — Keep Full PC Sculpted Panel & Slot Artworks */
@@ -7112,32 +7130,166 @@ body[data-mobile='true'][data-orientation='landscape'] .launch-plate-btn {
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .launch-plate-title {
-  font-size: 0.86rem;
-}
-
-body[data-mobile='true'][data-orientation='landscape'] .launch-plate-sub {
-  font-size: 0.5rem;
+  font-size: 0.98rem;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .hangar-mode-dock {
-  width: min(100%, 272px);
-  padding: 0.22rem;
-  gap: 0.28rem;
+  width: min(100%, 318px);
+  padding: 0.28rem 0.32rem;
+  gap: 0.34rem;
   margin-bottom: 0;
+  border: 1px solid rgba(72, 210, 255, 0.44);
+  background: linear-gradient(180deg, rgba(14, 30, 58, 0.92) 0%, rgba(5, 11, 26, 0.96) 54%, rgba(8, 22, 46, 0.94) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(140, 240, 255, 0.38),
+    inset 0 -1px 0 rgba(0, 240, 255, 0.16),
+    0 10px 24px rgba(0, 0, 0, 0.68),
+    0 0 18px rgba(0, 240, 255, 0.14);
+  clip-path: polygon(
+    11px 0,
+    calc(100% - 11px) 0,
+    100% 11px,
+    100% calc(100% - 11px),
+    calc(100% - 11px) 100%,
+    11px 100%,
+    0 calc(100% - 11px),
+    0 11px
+  );
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .mode-dock-btn {
-  padding: 0.28rem 0.42rem;
-  gap: 0.08rem;
+  padding: 0.32rem 0.56rem 0.34rem 0.72rem;
+  gap: 0.14rem;
+  border: 1px solid rgba(148, 178, 212, 0.22);
+  background: linear-gradient(180deg, rgba(11, 23, 46, 0.84), rgba(5, 11, 24, 0.94));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  clip-path: polygon(
+    8px 0,
+    calc(100% - 4px) 0,
+    100% 4px,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
+    4px 100%,
+    0 calc(100% - 4px),
+    0 8px
+  );
 }
 
-body[data-mobile='true'][data-orientation='landscape'] .mode-dock-top,
+body[data-mobile='true'][data-orientation='landscape'] .mode-dock-btn::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 18%;
+  bottom: 18%;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: rgba(148, 163, 184, 0.28);
+  z-index: 2;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .mode-dock-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, rgba(255, 255, 255, 0.09) 0%, transparent 45%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .mode-dock-btn.is-arcade.is-active {
+  border-color: rgba(56, 238, 255, 0.9);
+  background: linear-gradient(135deg, rgba(0, 224, 255, 0.28) 0%, rgba(10, 44, 82, 0.92) 56%, rgba(6, 20, 46, 0.96) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(186, 250, 255, 0.45),
+    inset 0 0 16px rgba(0, 240, 255, 0.22),
+    0 0 16px rgba(0, 240, 255, 0.28);
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .mode-dock-btn.is-arcade.is-active::before {
+  background: #38f2ff;
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.95);
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .mode-dock-btn.is-endless.is-active {
+  border-color: rgba(255, 190, 92, 0.92);
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.34) 0%, rgba(255, 168, 56, 0.2) 56%, rgba(20, 14, 44, 0.96) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 199, 0.42),
+    inset 0 0 16px rgba(255, 179, 71, 0.24),
+    0 0 18px rgba(192, 132, 252, 0.34);
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .mode-dock-btn.is-endless.is-active::before {
+  background: #ffb347;
+  box-shadow: 0 0 10px rgba(255, 179, 71, 0.95);
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .mode-dock-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.24rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .mode-dock-top::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  flex: none;
+  background: rgba(148, 163, 184, 0.45);
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .mode-dock-btn.is-arcade.is-active .mode-dock-top::before {
+  background: #38f2ff;
+  box-shadow: 0 0 7px #38f2ff;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .mode-dock-btn.is-endless.is-active .mode-dock-top::before {
+  background: #ffb347;
+  box-shadow: 0 0 7px #ffb347;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .mode-dock-code,
 body[data-mobile='true'][data-orientation='landscape'] .mode-dock-desc {
   display: none;
 }
 
+body[data-mobile='true'][data-orientation='landscape'] .mode-dock-badge {
+  font-size: 0.5rem;
+  padding: 0.05rem 0.3rem;
+  letter-spacing: 0.04em;
+  border-color: rgba(148, 163, 184, 0.26);
+  background: rgba(5, 12, 28, 0.85);
+  color: #94a3b8;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .mode-dock-btn.is-arcade.is-active .mode-dock-badge {
+  border-color: rgba(56, 238, 255, 0.55);
+  background: rgba(6, 36, 56, 0.88);
+  color: #99f6ff;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .mode-dock-btn.is-endless.is-active .mode-dock-badge {
+  border-color: rgba(255, 190, 92, 0.65);
+  background: rgba(52, 24, 34, 0.88);
+  color: #fde68a;
+}
+
 body[data-mobile='true'][data-orientation='landscape'] .mode-dock-title {
-  font-size: 0.78rem;
+  font-size: 0.82rem;
+  line-height: 1.15;
+  color: #94a3b8;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .mode-dock-btn.is-arcade.is-active .mode-dock-title {
+  color: #ffffff;
+  text-shadow: 0 0 10px rgba(56, 238, 255, 0.58);
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .mode-dock-btn.is-endless.is-active .mode-dock-title {
+  color: #fffbeb;
+  text-shadow: 0 0 10px rgba(255, 190, 92, 0.58);
 }
 
 /* Mobile Landscape Combat HUD */
@@ -7380,6 +7532,11 @@ body[data-mobile='true'][data-orientation='landscape'] .skill-card .skill-top st
 }
 
 /* Mobile Landscape Dialogs — Restore Full Metallic Modal Frame & 3:4 Chip Card Artworks */
+body[data-mobile='true'][data-orientation='landscape'] dialog[open] {
+  overflow: hidden;
+  padding: 0.25rem;
+}
+
 body[data-mobile='true'][data-orientation='landscape'] .dialog-shell {
   padding: clamp(46px, 13.2dvh, 54px) clamp(46px, 7.6dvw, 58px) clamp(46px, 13.2dvh, 54px);
   max-height: 95dvh;
@@ -7541,7 +7698,7 @@ body[data-mobile='true'][data-orientation='landscape'] .pause-shell .dialog-inne
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .pause-shell .dialog-top-bar {
-  padding-inline: 0.35rem;
+  padding-inline: 1.3rem 1.85rem;
   gap: 0.6rem;
 }
 
@@ -7672,7 +7829,7 @@ body[data-mobile='true'][data-orientation='landscape'] .settings-shell .dialog-i
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .settings-shell .dialog-top-bar {
-  padding-inline: 0.35rem;
+  padding-inline: 1.3rem 1.85rem;
   gap: 0.6rem;
   flex: none;
 }
@@ -7800,9 +7957,117 @@ body[data-mobile='true'][data-orientation='landscape'] .settings-shell .dialog-a
   font-size: 0.74rem;
 }
 
+/* Mobile Landscape Pilot Guide Dialog — Confine Scroll Inside Metallic Frame */
+body[data-mobile='true'][data-orientation='landscape'] #guide-dialog {
+  overflow: hidden;
+  max-width: min(96dvw, 770px);
+  max-height: 98dvh;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .guide-shell {
+  width: min(744px, 95dvw);
+  height: min(370px, 96dvh);
+  max-height: 96dvh;
+  overflow: hidden;
+  padding: clamp(46px, 13.4dvh, 52px) clamp(48px, 7.2dvw, 58px) clamp(44px, 12.8dvh, 50px);
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .guide-shell .dialog-inner {
+  gap: 0.34rem;
+  overflow: hidden;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .guide-shell .dialog-top-bar {
+  flex: none;
+  padding-inline: 1.3rem 1.85rem;
+  gap: 0.6rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .guide-shell .dialog-header {
+  gap: 0.48rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .guide-shell .dialog-header-icon {
+  width: 24px;
+  height: 24px;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .guide-shell .dialog-kicker {
+  display: none;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .guide-shell h2 {
+  font-size: 0.88rem;
+  margin: 0;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .guide-shell .dialog-close-x {
+  width: 26px;
+  height: 26px;
+  font-size: 0.82rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .guide-shell .guide-tabs {
+  flex: none;
+  gap: 0.42rem;
+  padding-inline: 0.25rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .guide-shell .guide-tab-btn {
+  padding: 0.28rem 0.78rem;
+  font-size: 0.72rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .guide-shell .guide-panel {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 240, 255, 0.42) transparent;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .guide-shell .guide-panel::-webkit-scrollbar {
+  width: 4px;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .guide-shell .guide-panel::-webkit-scrollbar-thumb {
+  background: rgba(0, 240, 255, 0.42);
+  border-radius: 999px;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .guide-shell .dialog-actions {
+  display: none;
+}
+
 body[data-mobile='true'][data-orientation='landscape'] .guide-cards-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem;
+  gap: 0.42rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .guide-card {
+  padding: 0.48rem 0.58rem;
+  gap: 0.48rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .guide-card-icon {
+  width: 30px;
+  height: 30px;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .guide-card-body {
+  gap: 0.16rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .guide-card-title {
+  font-size: 0.74rem;
+  line-height: 1.2;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .guide-card-body p {
+  font-size: 0.64rem;
+  line-height: 1.38;
 }
 
 /* Mobile Landscape Trophy Gallery — Spacious 2-Column Scrollable Grid */
@@ -7825,7 +8090,7 @@ body[data-mobile='true'][data-orientation='landscape'] .trophy-inner {
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .trophy-shell .dialog-top-bar {
-  padding-inline: 0.3rem;
+  padding-inline: 1.3rem 1.85rem;
   gap: 0.5rem;
 }
 

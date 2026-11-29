@@ -917,6 +917,77 @@ export class Game {
             <div><strong>Boss 破部位：</strong>优先瞄准 Boss 血条下方标注的肩炮 / 巨钳 / 主炮，击碎后永久削弱弹幕</div>
           `;
     }
+    const guideControlsGrid = document.querySelector('#guide-panel-controls .guide-cards-grid');
+    if (guideControlsGrid) {
+      const isTouchUi = this.isMobileDevice || this.isTouchDevice;
+      guideControlsGrid.innerHTML = isTouchUi
+        ? `
+          <article class="guide-card">
+            <img src="./ui/icons/icon_thruster.webp" class="guide-card-icon" alt="" width="256" height="256" />
+            <div class="guide-card-body">
+              <div class="guide-card-title">单指机动与自动火控</div>
+              <p>单指在战区任意位置<strong>跟手滑动</strong>精准闪避弹幕（设置中可切换<strong>浮动虚拟摇杆</strong>）；主炮默认全程自动连射，专心走位即可。</p>
+            </div>
+          </article>
+
+          <article class="guide-card">
+            <img src="./ui/icons/icon_barrel_roll.webp" class="guide-card-icon" alt="" width="256" height="256" />
+            <div class="guide-card-body">
+              <div class="guide-card-title">战术翻滚弹反 · BARREL ROLL</div>
+              <p>轻触右下角<strong>翻滚按钮</strong>或<strong>双指轻点屏幕</strong>发动桶滚机动，获得 <strong>0.46s 无敌判定</strong> 并可将贴身敌弹反制转化为盟军追踪导弹。</p>
+            </div>
+          </article>
+
+          <article class="guide-card">
+            <img src="./ui/icons/icon_ultimate.webp" class="guide-card-icon" alt="" width="256" height="256" />
+            <div class="guide-card-body">
+              <div class="guide-card-title">终极过载大招 · ULTIMATE</div>
+              <p>击破敌机与拾取能量核心可快速充能；蓄满 <strong>100%</strong> 后轻触右下角<strong>琥珀大招按钮</strong>释放每架战机独有的终极战场清屏技能。</p>
+            </div>
+          </article>
+
+          <article class="guide-card">
+            <img src="./ui/icons/icon_overcharge.webp" class="guide-card-icon" alt="" width="256" height="256" />
+            <div class="guide-card-body">
+              <div class="guide-card-title">战术芯片武装构筑</div>
+              <p>击败每幕波次旗舰后会触发火控整备协议，在 3 张战术芯片中<strong>直接点击装配</strong>并确认，叠加武器威力与专属被动。</p>
+            </div>
+          </article>
+        `
+        : `
+          <article class="guide-card">
+            <img src="./ui/icons/icon_thruster.webp" class="guide-card-icon" alt="" width="256" height="256" />
+            <div class="guide-card-body">
+              <div class="guide-card-title">机动飞行与主炮火控</div>
+              <p>移动<strong>鼠标指针</strong>或使用 <kbd>WASD</kbd> / <kbd>方向键</kbd> 精确闪避弹幕；默认开启全自动主炮连射，按 <kbd>F</kbd> 可切换左键点射。</p>
+            </div>
+          </article>
+
+          <article class="guide-card">
+            <img src="./ui/icons/icon_barrel_roll.webp" class="guide-card-icon" alt="" width="256" height="256" />
+            <div class="guide-card-body">
+              <div class="guide-card-title">战术翻滚弹反 · BARREL ROLL</div>
+              <p>按 <strong>鼠标右键</strong> 或 <kbd>SHIFT</kbd> 发动桶滚机动，获得 <strong>0.46s 无敌判定</strong> 并可将贴身敌方弹幕反制转化为盟军追踪导弹。</p>
+            </div>
+          </article>
+
+          <article class="guide-card">
+            <img src="./ui/icons/icon_ultimate.webp" class="guide-card-icon" alt="" width="256" height="256" />
+            <div class="guide-card-body">
+              <div class="guide-card-title">终极过载大招 · ULTIMATE</div>
+              <p>击破敌机与拾取能量核心可快速充能；达到 <strong>100%</strong> 后按 <kbd>SPACE</kbd> 或 <kbd>Q</kbd> 释放每架战机独有的终极战场清屏技能。</p>
+            </div>
+          </article>
+
+          <article class="guide-card">
+            <img src="./ui/icons/icon_overcharge.webp" class="guide-card-icon" alt="" width="256" height="256" />
+            <div class="guide-card-body">
+              <div class="guide-card-title">战术芯片武装构筑</div>
+              <p>击败每幕波次旗舰后会触发火控整备协议，可从 3 张芯片中选择叠加强化：按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 或鼠标直接装配升级。</p>
+            </div>
+          </article>
+        `;
+    }
   }
 
   private isFullscreenSupported(): boolean {
@@ -2572,6 +2643,20 @@ export class Game {
     this.syncSettingsGfxUi();
   }
 
+  private resetGuideScroll(): void {
+    const dialog = this.dialogs?.guide;
+    if (!dialog) return;
+    dialog.scrollTop = 0;
+    const shell = dialog.querySelector<HTMLElement>('.guide-shell');
+    if (shell) shell.scrollTop = 0;
+    const inner = dialog.querySelector<HTMLElement>('.dialog-inner');
+    if (inner) inner.scrollTop = 0;
+    if (this.els) {
+      this.els['guide-panel-controls'].scrollTop = 0;
+      this.els['guide-panel-combat'].scrollTop = 0;
+    }
+  }
+
   private setGuideTab(tab: 'controls' | 'combat'): void {
     const isControls = tab === 'controls';
     const tabControls = this.els['guide-tab-controls'];
@@ -2582,6 +2667,7 @@ export class Game {
     tabCombat.setAttribute('aria-selected', !isControls ? 'true' : 'false');
     this.els['guide-panel-controls'].hidden = !isControls;
     this.els['guide-panel-combat'].hidden = isControls;
+    this.resetGuideScroll();
   }
 
   private openSettingsDialog(fromPause = false): void {
@@ -2611,11 +2697,14 @@ export class Game {
     this.clearInputState();
     this.sound.unlock();
     this.sound.playHudDeploy();
+    this.syncControlCopyForDevice();
     this.setGuideTab('controls');
     this.dialogs.guide.returnValue = '';
     if (!this.dialogs.guide.open) {
       this.dialogs.guide.showModal();
     }
+    this.resetGuideScroll();
+    requestAnimationFrame(() => this.resetGuideScroll());
   }
 
   // ==================== PS5-STYLE TROPHY SYSTEM & BROADCAST ====================
