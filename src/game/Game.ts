@@ -24,6 +24,11 @@ import { EnvironmentSystem } from './EnvironmentSystem';
 import { ProjectileVisuals } from './ProjectileVisuals';
 import { SaveStore, type GraphicsPreset, type TouchControlMode } from './SaveStore';
 import {
+  TelemetryClient,
+  type LeaderboardListResponse,
+  type TrackedEventRecord,
+} from './TelemetryClient';
+import {
   TIER_META,
   TROPHY_DEFS,
   TROPHY_LOCKED_ICON,
@@ -161,6 +166,7 @@ export interface StarforgeSnapshot {
     pauseOpen: boolean;
     resultOpen: boolean;
     trophyOpen: boolean;
+    leaderboardOpen: boolean;
   };
   isMobileDevice: boolean;
   isTouchDevice: boolean;
@@ -194,6 +200,14 @@ export interface StarforgeQaApi {
   triggerPickupFeedbackDemo?(): void;
   setPlayerHp(hp: number): void;
   openTrophyDialog(): void;
+  openLeaderboardDialog(): void;
+  getTelemetrySnapshot(): {
+    pilotId: string;
+    sessionId: string;
+    onlineCount: number | null;
+    emittedCount: number;
+    recentEvents: TrackedEventRecord[];
+  };
   unlockTrophyForQa(id: TrophyId): boolean;
   resetTrophiesForQa(): void;
   setEndlessWaveForQa(wave: number, upgradeStacks?: number): void;
@@ -325,6 +339,7 @@ export class Game {
   private readonly sound: SoundEngine;
   private readonly save = new SaveStore();
   private readonly trophies = new TrophySystem();
+  private telemetry!: TelemetryClient;
   private readonly envSystem: EnvironmentSystem;
   private readonly projectileVisuals: ProjectileVisuals;
   private readonly vfx: VfxSystem;
@@ -358,6 +373,12 @@ export class Game {
 
   // Active Sortie Runtime
   private activeShip: ShipConfig = SHIPS[0];
+  private bootStartedAt = performance.now();
+  private maxRunCombo = 1.0;
+  private runScoreSubmitted = false;
+  private leaderboardSubmitting = false;
+  private leaderboardOpenedFromResult = false;
+  private leaderboardData: LeaderboardListResponse | null = null;
   private playerInstance: PooledModelInstance | null = null;
   private playerRig: AnimationRig | null = null;
   private readonly wingmen: WingmanUnit[] = [];
@@ -448,6 +469,7 @@ export class Game {
     settings: HTMLDialogElement;
     guide: HTMLDialogElement;
     trophy: HTMLDialogElement;
+    leaderboard: HTMLDialogElement;
   };
 
   private waveCalloutTimer = 0;
@@ -721,9 +743,12 @@ export class Game {
       'boot-log',
       'boot-enter-btn',
       'hangar-ui',
+      'hangar-online-pill',
+      'hangar-online-text',
       'hangar-career-stats',
       'hangar-trophy-btn',
       'hangar-trophy-count',
+      'hangar-leaderboard-btn',
       'hangar-guide-btn',
       'hangar-settings-btn',
       'hangar-mute-btn',
@@ -816,6 +841,11 @@ export class Game {
       'result-subtitle',
       'result-stats-grid',
       'result-endless-btn',
+      'result-leaderboard-box',
+      'result-open-lb-btn',
+      'result-callsign-input',
+      'result-lb-submit-btn',
+      'result-lb-status',
       'settings-mute-toggle',
       'settings-bgm-slider',
       'settings-bgm-val',
@@ -849,6 +879,11 @@ export class Game {
       'trophy-cnt-bronze',
       'trophy-filter-tabs',
       'trophy-cards-grid',
+      'lb-online-val',
+      'lb-total-val',
+      'lb-my-rank-val',
+      'lb-refresh-btn',
+      'lb-list',
     ]);
 
     this.dialogs = {
@@ -858,7 +893,15 @@ export class Game {
       settings: this.requireEl<HTMLDialogElement>('settings-dialog'),
       guide: this.requireEl<HTMLDialogElement>('guide-dialog'),
       trophy: this.requireEl<HTMLDialogElement>('trophy-dialog'),
+      leaderboard: this.requireEl<HTMLDialogElement>('leaderboard-dialog'),
     };
+
+    this.telemetry = new TelemetryClient({
+      save: this.save,
+      getDevice: () => (this.isMobileDevice ? 'mobile' : 'pc'),
+    });
+    this.telemetry.installGlobalErrorTracking(() => this.state);
+    this.telemetry.startPresence((online) => this.updateOnlineCountUi(online));
 
     this.syncHardwarePanelStaticInfo();
     this.envSystem.setMobileMode(this.isMobileDevice);
@@ -1516,6 +1559,10 @@ export class Game {
     this.drsHighTimer = 0;
     this.drsRecoverTimer = 0;
     this.applyGraphicsSettings();
+    this.telemetry.track('gfx_change', {
+      preset,
+      avg_fps: this.currentFps,
+    });
   }
 
   private updateFpsHudDom(force: boolean): void {
@@ -1649,6 +1696,10 @@ export class Game {
     enterBtn.classList.add('is-ready');
     const enterLabel = enterBtn.querySelector('.btn-label-text') ?? enterBtn;
     enterLabel.textContent = '进入星港机库 · ENTER HANGAR';
+    this.telemetry.track('boot_complete', {
+      load_ms: Math.max(0, Math.round(performance.now() - this.bootStartedAt)),
+      gpu_tier: this.hardwareProfile.tier,
+    });
   }
 
   private openHangarFromBoot(immediate = false): void {
@@ -1772,6 +1823,7 @@ export class Game {
     this.clearPauseEscGuard();
     if (resetPauseReturn) {
       this.settingsOpenedFromPause = false;
+      this.leaderboardOpenedFromResult = false;
     }
     if (this.gfxMenuOpen) this.setGfxMenuOpen(false);
     if (this.dialogs.upgrade.open) this.dialogs.upgrade.close();
@@ -1780,6 +1832,7 @@ export class Game {
     if (this.dialogs.settings.open) this.dialogs.settings.close();
     if (this.dialogs.guide.open) this.dialogs.guide.close();
     if (this.dialogs.trophy.open) this.dialogs.trophy.close();
+    if (this.dialogs.leaderboard.open) this.dialogs.leaderboard.close();
   }
 
   private bindEvents(): void {
@@ -1924,6 +1977,18 @@ export class Game {
     });
 
     this.els['hangar-trophy-btn'].addEventListener('click', () => this.openTrophyDialog());
+    this.els['hangar-leaderboard-btn'].addEventListener('click', () => this.openLeaderboardDialog(false));
+    this.els['result-open-lb-btn'].addEventListener('click', () => this.openLeaderboardDialog(true));
+    this.els['lb-refresh-btn'].addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.playUiClick();
+      void this.refreshLeaderboard();
+    });
+    this.els['result-lb-submit-btn'].addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.playUiClick();
+      void this.submitCurrentEndlessScore();
+    });
     this.els['hangar-guide-btn'].addEventListener('click', () => this.openGuideDialog());
     this.els['hangar-settings-btn'].addEventListener('click', () => this.openSettingsDialog());
     this.els['hangar-mute-btn'].addEventListener('click', () => this.toggleMute());
@@ -2227,6 +2292,14 @@ export class Game {
     // Keyboard controls
     window.addEventListener('keydown', (e) => {
       const code = e.code;
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) {
+        if (code === 'Enter' && activeEl === this.els['result-callsign-input']) {
+          e.preventDefault();
+          void this.submitCurrentEndlessScore();
+        }
+        return;
+      }
       this.keys.add(code);
 
       if (code === 'KeyM') {
@@ -2364,6 +2437,9 @@ export class Game {
     this.dialogs.result.addEventListener('close', () => {
       const val = this.dialogs.result.returnValue;
       this.dialogs.result.returnValue = '';
+      if (this.leaderboardOpenedFromResult) {
+        return;
+      }
       if (this.state !== 'result') {
         this.scheduleTrophyQueueFlush();
         return;
@@ -2404,6 +2480,21 @@ export class Game {
       this.dialogs.trophy.returnValue = '';
       this.sound.playUiClick();
       this.scheduleTrophyQueueFlush();
+    });
+
+    this.dialogs.leaderboard.addEventListener('close', () => {
+      this.dialogs.leaderboard.returnValue = '';
+      this.sound.playUiClick();
+      if (this.leaderboardOpenedFromResult && this.state === 'result') {
+        this.leaderboardOpenedFromResult = false;
+        if (!this.dialogs.result.open) {
+          this.dialogs.result.showModal();
+        }
+        this.promoteFpsHudToTopLayer();
+      } else {
+        this.leaderboardOpenedFromResult = false;
+        this.scheduleTrophyQueueFlush();
+      }
     });
 
     this.els['trophy-filter-tabs'].addEventListener('click', (e) => {
@@ -2713,6 +2804,10 @@ export class Game {
     this.syncHangarTrophyBadge();
 
     this.trophies.onUnlock((def) => {
+      this.telemetry.track('trophy_unlock', {
+        trophy_id: def.id,
+        tier: def.tier,
+      });
       this.syncHangarTrophyBadge();
       if (this.dialogs.trophy.open) {
         this.renderTrophyDialog();
@@ -2773,7 +2868,8 @@ export class Game {
       this.dialogs.result.open ||
       this.dialogs.settings.open ||
       this.dialogs.guide.open ||
-      this.dialogs.trophy.open
+      this.dialogs.trophy.open ||
+      this.dialogs.leaderboard.open
     );
   }
 
@@ -2956,6 +3052,180 @@ export class Game {
     this.sound.playTrophyUnlock(def.tier);
     this.announceTrophyVisibleText(`${tierMeta.labelZh}已解锁：${def.nameZh}`);
     this.armTrophyToastAutoDismiss(durationMs);
+  }
+
+  // ==================== LIVE PRESENCE & ENDLESS LEADERBOARD ====================
+
+  private escapeHtml(raw: string): string {
+    return raw
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  private updateOnlineCountUi(online: number | null): void {
+    if (!this.els) return;
+    const text = online !== null ? `在线 ${online} 人` : '在线 --';
+    this.els['hangar-online-text'].textContent = text;
+    this.els['lb-online-val'].textContent = online !== null ? `${online} 人` : '--';
+  }
+
+  private resetLeaderboardScroll(): void {
+    const dialog = this.dialogs?.leaderboard;
+    if (!dialog) return;
+    dialog.scrollTop = 0;
+    const shell = dialog.querySelector<HTMLElement>('.leaderboard-shell');
+    if (shell) shell.scrollTop = 0;
+    const inner = dialog.querySelector<HTMLElement>('.dialog-inner');
+    if (inner) inner.scrollTop = 0;
+    const listWrap = document.getElementById('lb-list-wrap');
+    if (listWrap) listWrap.scrollTop = 0;
+  }
+
+  private openLeaderboardDialog(fromResult = false): void {
+    this.suppressActiveTrophyToastForModal();
+    this.leaderboardOpenedFromResult = fromResult;
+    this.closeAllDialogs(!fromResult);
+    this.clearInputState();
+    this.sound.unlock();
+    this.sound.playHudDeploy();
+    this.updateOnlineCountUi(this.telemetry.getOnlineCount());
+
+    if (this.leaderboardData) {
+      this.renderLeaderboardList(this.leaderboardData);
+    } else {
+      this.els['lb-list'].innerHTML = '<div class="lb-empty-state">正在同步星港全服战绩档案...</div>';
+    }
+
+    this.dialogs.leaderboard.returnValue = '';
+    if (!this.dialogs.leaderboard.open) {
+      this.dialogs.leaderboard.showModal();
+    }
+    this.resetLeaderboardScroll();
+    requestAnimationFrame(() => this.resetLeaderboardScroll());
+    this.promoteFpsHudToTopLayer();
+    void this.refreshLeaderboard();
+  }
+
+  private async refreshLeaderboard(): Promise<void> {
+    const refreshBtn = this.els['lb-refresh-btn'] as HTMLButtonElement;
+    refreshBtn.disabled = true;
+    const [, data] = await Promise.all([
+      this.telemetry.pingPresence(),
+      this.telemetry.fetchLeaderboard(20),
+    ]);
+    refreshBtn.disabled = false;
+    this.updateOnlineCountUi(this.telemetry.getOnlineCount());
+
+    if (data) {
+      this.leaderboardData = data;
+      this.renderLeaderboardList(data);
+    } else if (!this.leaderboardData) {
+      this.els['lb-list'].innerHTML = '<div class="lb-empty-state">暂无法连接全服排行榜服务，请稍后刷新</div>';
+    }
+  }
+
+  private renderLeaderboardList(data: LeaderboardListResponse): void {
+    this.els['lb-total-val'].textContent = String(data.totalPlayers);
+    this.els['lb-my-rank-val'].textContent = data.myRank ? `第 ${data.myRank} 名` : '未上榜';
+
+    const listEl = this.els['lb-list'];
+    if (!data.entries || data.entries.length === 0) {
+      listEl.innerHTML =
+        '<div class="lb-empty-state">暂无无尽深空记录，完成一次无尽出击即可冲击全服榜首！</div>';
+      return;
+    }
+
+    const myPilotId = this.telemetry.getPilotId();
+    const shipMap = new Map(SHIPS.map((s) => [s.id, s]));
+
+    listEl.innerHTML = data.entries
+      .map((entry) => {
+        const isMe = entry.pilotId === myPilotId;
+        const ship = shipMap.get(entry.shipId as ShipId) ?? SHIPS[0];
+        const tierClass =
+          entry.rank === 1
+            ? 'is-rank-1'
+            : entry.rank === 2
+              ? 'is-rank-2'
+              : entry.rank === 3
+                ? 'is-rank-3'
+                : '';
+        const deviceLabel = entry.device === 'mobile' ? '移动端' : 'PC端';
+        return `
+          <div class="lb-row ${tierClass} ${isMe ? 'is-me' : ''}">
+            <div class="lb-rank-col"><span class="lb-rank-badge">#${entry.rank}</span></div>
+            <div class="lb-pilot-col">
+              <strong class="lb-callsign">${this.escapeHtml(entry.callsign)}${isMe ? ' <em class="lb-me-tag">YOU</em>' : ''}</strong>
+              <span class="lb-pilot-meta">${deviceLabel} · ${entry.kills} 击坠 · x${entry.maxCombo.toFixed(1)}</span>
+            </div>
+            <div class="lb-ship-col">
+              <img src="${ship.badgeIcon}" class="lb-ship-badge" alt="" width="32" height="32" />
+              <span>${this.escapeHtml(ship.nameZh)}</span>
+            </div>
+            <div class="lb-wave-col">W${entry.wave}</div>
+            <div class="lb-score-col">${Math.round(entry.score).toLocaleString()}</div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  private async submitCurrentEndlessScore(): Promise<void> {
+    if (this.runScoreSubmitted || this.leaderboardSubmitting) return;
+    const inputEl = this.els['result-callsign-input'] as HTMLInputElement;
+    const submitBtn = this.els['result-lb-submit-btn'] as HTMLButtonElement;
+    const statusEl = this.els['result-lb-status'];
+
+    const callsign = inputEl.value.trim();
+    this.save.setPilotCallsign(callsign);
+
+    this.leaderboardSubmitting = true;
+    submitBtn.disabled = true;
+    statusEl.className = 'result-lb-status';
+    statusEl.textContent = '正在上传战绩至全服榜...';
+
+    const res = await this.telemetry.submitEndlessScore({
+      callsign: callsign || 'ACE-PILOT',
+      shipId: this.activeShip.id,
+      score: Math.round(this.score),
+      wave: Math.max(1, this.waves.getEndlessWave()),
+      kills: this.kills,
+      durationSec: Math.max(1, this.runDurationSec),
+      maxCombo: Math.max(1, this.maxRunCombo),
+    });
+
+    this.leaderboardSubmitting = false;
+
+    if (res.ok) {
+      this.runScoreSubmitted = true;
+      submitBtn.textContent = '已上传';
+      statusEl.className = 'result-lb-status is-success';
+      const rankLabel = res.rank ? `第 ${res.rank} 名` : '已收录';
+      const totalLabel = typeof res.totalPlayers === 'number' ? ` / 共 ${res.totalPlayers} 名机师` : '';
+      statusEl.textContent = res.improved
+        ? `已登榜 · 当前全服 ${rankLabel}${totalLabel}`
+        : `未超越个人纪录 · 全服 ${rankLabel}（最高 ${(res.bestScore ?? Math.round(this.score)).toLocaleString()} 分）`;
+
+      if (res.entries) {
+        this.leaderboardData = {
+          ok: true,
+          totalPlayers: res.totalPlayers ?? res.entries.length,
+          entries: res.entries,
+          myRank: res.rank ?? null,
+          myEntry: res.myEntry ?? null,
+        };
+        if (this.dialogs.leaderboard.open) {
+          this.renderLeaderboardList(this.leaderboardData);
+        }
+      }
+    } else {
+      submitBtn.disabled = false;
+      statusEl.className = 'result-lb-status is-error';
+      statusEl.textContent = res.error || '上传失败，请稍后重试';
+    }
   }
 
   private openTrophyDialog(): void {
@@ -3385,9 +3655,17 @@ export class Game {
     this.upgrades = createInitialUpgradeState(ship.id);
     this.waves.setPlayerUpgradeStacks(this.getTotalUpgradeStacks());
     this.runUpgradesCount = 0;
+    this.runScoreSubmitted = false;
+    this.leaderboardSubmitting = false;
+    this.maxRunCombo = 1.0;
     this.bossFightTookDamage = false;
     this.trophies.beginRunSession();
     this.trophies.recordShipSortie(ship.id);
+    this.telemetry.track('sortie_start', {
+      mode,
+      ship_id: ship.id,
+      touch_mode: this.isMobileDevice || this.isTouchDevice ? this.touchControlMode : 'mouse',
+    });
     this.score = 0;
     this.kills = 0;
     this.recordedKillsThisRun = 0;
@@ -3843,6 +4121,12 @@ export class Game {
     this.runUpgradesCount += 1;
     this.waves.setPlayerUpgradeStacks(this.getTotalUpgradeStacks());
     this.trophies.recordUpgradeInRun(this.runUpgradesCount);
+    this.telemetry.track('upgrade_pick', {
+      chip_id: cardId,
+      act: this.waves.getAct(),
+      wave: this.waves.isEndless() ? this.waves.getEndlessWave() : this.waves.getWaveInAct(),
+      ship_id: this.activeShip.id,
+    });
     this.renderChipStrip();
     if (this.dialogs.upgrade.open) {
       this.dialogs.upgrade.close(cardId);
@@ -3937,6 +4221,33 @@ export class Game {
 
     const endlessBtn = this.els['result-endless-btn'] as HTMLButtonElement;
     endlessBtn.hidden = !victory || this.waves.isEndless();
+
+    const lbBox = this.els['result-leaderboard-box'];
+    const canSubmitEndless = this.waves.isEndless() && Math.round(this.score) >= 100;
+    lbBox.hidden = !canSubmitEndless;
+    if (canSubmitEndless) {
+      const inputEl = this.els['result-callsign-input'] as HTMLInputElement;
+      const submitBtn = this.els['result-lb-submit-btn'] as HTMLButtonElement;
+      const statusEl = this.els['result-lb-status'];
+      inputEl.value = this.save.getPilotCallsign();
+      submitBtn.disabled = this.runScoreSubmitted;
+      submitBtn.textContent = this.runScoreSubmitted ? '已上传' : '上传战绩';
+      statusEl.className = 'result-lb-status';
+      statusEl.textContent = this.runScoreSubmitted ? '本次出击战绩已上传' : '';
+    }
+
+    this.telemetry.track('sortie_end', {
+      result: victory ? 'victory' : 'defeat',
+      mode: this.activeRunMode,
+      act: this.waves.getAct(),
+      wave: this.waves.isEndless() ? this.waves.getEndlessWave() : this.waves.getWaveInAct(),
+      ship_id: this.activeShip.id,
+      score: Math.round(this.score),
+      kills: this.kills,
+      duration_s: Math.max(0, Math.round(this.runDurationSec)),
+      max_combo: Number(this.maxRunCombo.toFixed(1)),
+      death_reason: victory ? 'clear' : this.playerDeathReason,
+    });
 
     const runTrophies = this.trophies.getRunUnlockedTrophies();
     const trophyStrip = this.els['result-trophies-strip'];
@@ -4277,7 +4588,9 @@ export class Game {
       this.dialogs.pause.open ||
       this.dialogs.result.open ||
       this.dialogs.settings.open ||
-      this.dialogs.guide.open
+      this.dialogs.guide.open ||
+      this.dialogs.trophy.open ||
+      this.dialogs.leaderboard.open
     ) {
       return;
     }
@@ -5705,6 +6018,7 @@ export class Game {
       this.score += scoreGain;
       this.kills += 1;
       this.combo = Math.min(8.0, +(this.combo + 0.2).toFixed(1));
+      this.maxRunCombo = Math.max(this.maxRunCombo, this.combo);
       this.comboTimer = 4.0;
       this.trophies.recordKill(this.score, this.combo);
       this.addUltimateCharge(e.isElite ? 12 : 7);
@@ -5747,6 +6061,13 @@ export class Game {
       score: this.score + expectedBonus,
       combo: this.combo,
       isEndless: this.waves.isEndless(),
+    });
+    this.telemetry.track('act_clear', {
+      act: boss.config.act,
+      ship_id: this.activeShip.id,
+      hp_left: Math.max(0, Math.round(this.playerHp)),
+      is_endless: this.waves.isEndless(),
+      wave: this.waves.isEndless() ? this.waves.getEndlessWave() : 3,
     });
     this.updateBossHud();
   }
@@ -6475,6 +6796,7 @@ export class Game {
             pauseOpen: this.dialogs.pause.open,
             resultOpen: this.dialogs.result.open,
             trophyOpen: this.dialogs.trophy.open,
+            leaderboardOpen: this.dialogs.leaderboard.open,
           },
           isMobileDevice: this.isMobileDevice,
           isTouchDevice: this.isTouchDevice,
@@ -6758,6 +7080,17 @@ export class Game {
           this.openHangarFromBoot(true);
         }
         this.openTrophyDialog();
+      },
+
+      openLeaderboardDialog: (): void => {
+        if (this.state === 'boot') {
+          this.openHangarFromBoot(true);
+        }
+        this.openLeaderboardDialog(this.state === 'result');
+      },
+
+      getTelemetrySnapshot: () => {
+        return this.telemetry.getSnapshot();
       },
 
       unlockTrophyForQa: (id: TrophyId): boolean => {

@@ -489,7 +489,10 @@
       <header class="hangar-topbar">
         <div class="topbar-left">
           <div class="topbar-telemetry-chip">
-            <span class="topbar-bay-tag"><i class="dock-dot is-emerald"></i>07 号泊位</span>
+            <span id="hangar-online-pill" class="topbar-bay-tag is-online-tag" title="当前星港实时在线机师">
+              <i class="dock-dot is-emerald is-live-pulse" aria-hidden="true"></i>
+              <span id="hangar-online-text">在线 --</span>
+            </span>
             <span class="topbar-chip-sep" aria-hidden="true"></span>
             <span id="hangar-career-stats" class="career-pill">总击坠 0 · 出击 0 次</span>
           </div>
@@ -520,6 +523,33 @@
             />
             <span class="topbar-btn-label">奖杯</span>
             <span id="hangar-trophy-count" class="topbar-trophy-count">0/20</span>
+          </button>
+          <button
+            id="hangar-leaderboard-btn"
+            type="button"
+            class="topbar-action-btn is-leaderboard-btn"
+            data-spotlight
+            aria-label="打开全服无尽模式排行榜"
+            title="全服无尽模式排行榜"
+          >
+            <img
+              src="./ui/frames/btn_tactical_frame.webp"
+              class="topbar-btn-frame"
+              alt=""
+              aria-hidden="true"
+              width="512"
+              height="218"
+            />
+            <span class="ui-spotlight is-amber" aria-hidden="true"></span>
+            <img
+              src="./ui/icons/medal_victory.webp"
+              class="topbar-btn-icon is-leaderboard-icon"
+              alt=""
+              aria-hidden="true"
+              width="256"
+              height="256"
+            />
+            <span class="topbar-btn-label">排行</span>
           </button>
         </div>
 
@@ -1434,6 +1464,24 @@
           <p id="result-subtitle" class="result-subtitle"></p>
           <div id="result-stats-grid" class="result-stats-grid"></div>
           <div id="result-trophies-strip" class="result-trophies-strip" hidden></div>
+          <div id="result-leaderboard-box" class="result-leaderboard-box" hidden>
+            <div class="result-lb-head">
+              <span>全服无尽榜登记 · ENDLESS RANK</span>
+              <button id="result-open-lb-btn" type="button" class="result-lb-view-btn">查看全服榜</button>
+            </div>
+            <div class="result-lb-row">
+              <input
+                id="result-callsign-input"
+                type="text"
+                maxlength="16"
+                autocomplete="nickname"
+                placeholder="输入机师代号（最多 16 字）"
+                aria-label="输入全服排行榜机师代号"
+              />
+              <button id="result-lb-submit-btn" type="button" class="result-lb-submit-btn">上传战绩</button>
+            </div>
+            <div id="result-lb-status" class="result-lb-status" aria-live="polite"></div>
+          </div>
           <form method="dialog" class="dialog-actions">
             <button id="result-endless-btn" value="endless" class="btn-amber-launch" data-spotlight hidden>
               <span class="ui-spotlight is-amber" aria-hidden="true"></span>
@@ -1887,6 +1935,68 @@
 
           <form method="dialog" class="dialog-actions trophy-dialog-actions">
             <button value="close" class="btn-primary-launch" data-spotlight autofocus>
+              <span class="ui-spotlight" aria-hidden="true"></span>
+              <span>返回星港机库 (RETURN)</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="leaderboard-dialog" closedby="any" aria-labelledby="leaderboard-dialog-title">
+      <div class="dialog-shell leaderboard-shell framed-shell" data-spotlight>
+        <img
+          src="./ui/frames/modal_frame_sci_fi.webp"
+          class="ui-frame-bg"
+          alt=""
+          aria-hidden="true"
+          width="960"
+          height="640"
+        />
+        <span class="ui-spotlight is-amber" aria-hidden="true"></span>
+        <div class="dialog-inner lb-inner">
+          <div class="dialog-top-bar">
+            <div class="dialog-header">
+              <img
+                src="./ui/icons/medal_victory.webp"
+                class="dialog-header-icon"
+                alt=""
+                aria-hidden="true"
+                width="256"
+                height="256"
+              />
+              <div>
+                <div class="dialog-kicker">天盾轨道司令部 · 实时全服战区榜</div>
+                <h2 id="leaderboard-dialog-title">全服无尽排行 · ENDLESS LEADERBOARD</h2>
+              </div>
+            </div>
+            <form method="dialog">
+              <button value="close" class="dialog-close-x" aria-label="关闭全服排行榜">✕</button>
+            </form>
+          </div>
+
+          <div class="lb-summary-bar">
+            <div class="lb-summary-metrics">
+              <span class="lb-metric-chip is-online">
+                <i class="dock-dot is-emerald is-live-pulse" aria-hidden="true"></i>
+                <span>当前在线：<strong id="lb-online-val">--</strong></span>
+              </span>
+              <span class="lb-metric-chip">
+                <span>上榜机师：<strong id="lb-total-val">0</strong></span>
+              </span>
+              <span class="lb-metric-chip is-rank">
+                <span>我的全服排名：<strong id="lb-my-rank-val">未上榜</strong></span>
+              </span>
+            </div>
+            <button id="lb-refresh-btn" type="button" class="lb-refresh-btn" autofocus>刷新排行</button>
+          </div>
+
+          <div id="lb-list-wrap" class="lb-list-wrap" role="region" aria-label="全服无尽模式前 20 名">
+            <div id="lb-list" class="lb-list"></div>
+          </div>
+
+          <form method="dialog" class="dialog-actions lb-dialog-actions">
+            <button value="close" class="btn-primary-launch" data-spotlight>
               <span class="ui-spotlight" aria-hidden="true"></span>
               <span>返回星港机库 (RETURN)</span>
             </button>

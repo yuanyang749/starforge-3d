@@ -20,9 +20,34 @@ export interface SaveData {
   endlessUnlocked: boolean;
   graphicsPreset: GraphicsPreset;
   touchControlMode: TouchControlMode;
+  pilotId: string;
+  pilotCallsign: string;
 }
 
 const STORAGE_KEY = 'starforge_armada_save_v1';
+
+function generatePilotId(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return `p_${crypto.randomUUID().replace(/-/g, '').slice(0, 14)}`;
+    }
+  } catch {
+    // Fallback to Math.random when crypto.randomUUID is unavailable
+  }
+  const rand = (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).slice(0, 14);
+  return `p_${rand}`;
+}
+
+function sanitizePilotId(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const clean = raw.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
+  return clean.length >= 6 ? clean : '';
+}
+
+function sanitizeCallsignInput(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[\u0000-\u001f\u007f<>`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+}
 
 function clampUnit(raw: unknown, fallback: number): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
@@ -66,6 +91,8 @@ function defaultSave(): SaveData {
     endlessUnlocked: false,
     graphicsPreset: 'auto',
     touchControlMode: 'drag',
+    pilotId: generatePilotId(),
+    pilotCallsign: '',
   };
 }
 
@@ -96,6 +123,7 @@ export class SaveStore {
 
   constructor() {
     this.data = this.load();
+    this.persist();
   }
 
   private load(): SaveData {
@@ -128,6 +156,8 @@ export class SaveStore {
         endlessUnlocked: Boolean(p.endlessUnlocked) || hasLegacyClear,
         graphicsPreset: sanitizeGraphicsPreset(p.graphicsPreset),
         touchControlMode: p.touchControlMode === 'joystick' ? 'joystick' : 'drag',
+        pilotId: sanitizePilotId(p.pilotId) || generatePilotId(),
+        pilotCallsign: sanitizeCallsignInput(p.pilotCallsign),
       };
     } catch {
       return defaultSave();
@@ -214,6 +244,19 @@ export class SaveStore {
 
   setTouchControlMode(mode: TouchControlMode): void {
     this.data.touchControlMode = mode === 'joystick' ? 'joystick' : 'drag';
+    this.persist();
+  }
+
+  getPilotId(): string {
+    return this.data.pilotId;
+  }
+
+  getPilotCallsign(): string {
+    return this.data.pilotCallsign;
+  }
+
+  setPilotCallsign(callsign: string): void {
+    this.data.pilotCallsign = sanitizeCallsignInput(callsign);
     this.persist();
   }
 

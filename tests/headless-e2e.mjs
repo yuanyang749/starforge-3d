@@ -232,6 +232,117 @@ function rectsOverlap(a, b, tolerance = 2) {
   );
 }
 
+async function installMockTelemetryApi(browserContext, trackedEvents, leaderboardStore) {
+  await browserContext.route('**/api/**', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const method = req.method().toUpperCase();
+
+    if (url.pathname === '/api/events' && method === 'POST') {
+      try {
+        const body = JSON.parse(req.postData() || '{}');
+        trackedEvents.push(body);
+      } catch {
+        // Ignore malformed test body
+      }
+      await route.fulfill({
+        status: 202,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: true }),
+      });
+      return;
+    }
+
+    if (url.pathname === '/api/presence') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: true, online: 7, windowSec: 65 }),
+      });
+      return;
+    }
+
+    if (url.pathname === '/api/leaderboard') {
+      const sortEntries = () =>
+        [...leaderboardStore]
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 20)
+          .map((e, i) => ({ ...e, rank: i + 1 }));
+
+      if (method === 'GET') {
+        const pilotId = url.searchParams.get('pilotId') || '';
+        const ranked = sortEntries();
+        const myEntry = ranked.find((e) => e.pilotId === pilotId) || null;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            totalPlayers: leaderboardStore.length,
+            entries: ranked,
+            myRank: myEntry ? myEntry.rank : null,
+            myEntry,
+          }),
+        });
+        return;
+      }
+
+      if (method === 'POST') {
+        const body = JSON.parse(req.postData() || '{}');
+        const idx = leaderboardStore.findIndex((e) => e.pilotId === body.pilotId);
+        let improved = false;
+        let bestScore = body.score;
+        if (idx === -1) {
+          improved = true;
+          leaderboardStore.push({
+            pilotId: body.pilotId,
+            callsign: body.callsign || 'ACE-PILOT',
+            shipId: body.shipId || 'astra',
+            score: Number(body.score) || 0,
+            wave: Number(body.wave) || 1,
+            kills: Number(body.kills) || 0,
+            maxCombo: Number(body.maxCombo) || 1,
+            device: body.device || 'pc',
+            updatedAt: Date.now(),
+          });
+        } else if (body.score > leaderboardStore[idx].score) {
+          improved = true;
+          leaderboardStore[idx] = {
+            ...leaderboardStore[idx],
+            callsign: body.callsign || leaderboardStore[idx].callsign,
+            shipId: body.shipId || leaderboardStore[idx].shipId,
+            score: Number(body.score) || 0,
+            wave: Number(body.wave) || 1,
+            kills: Number(body.kills) || 0,
+            maxCombo: Number(body.maxCombo) || 1,
+            updatedAt: Date.now(),
+          };
+        } else {
+          bestScore = leaderboardStore[idx].score;
+        }
+        const ranked = sortEntries();
+        const myEntry = ranked.find((e) => e.pilotId === body.pilotId) || null;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            improved,
+            rank: myEntry ? myEntry.rank : null,
+            bestScore,
+            totalPlayers: leaderboardStore.length,
+            entries: ranked,
+            myEntry,
+          }),
+        });
+        return;
+      }
+    }
+
+    await route.fulfill({ status: 404, contentType: 'application/json', body: '{"ok":false}' });
+  });
+}
+
 async function assertFpsHudVisible(page, stageLabel) {
   const info = await page.evaluate(() => {
     const hud = document.getElementById('fps-hud');
@@ -313,6 +424,32 @@ async function runTests() {
       viewport: { width: 1440, height: 900 },
       deviceScaleFactor: 1,
     });
+    const trackedEvents = [];
+    const leaderboardStore = [
+      {
+        pilotId: 'seed_ace_01',
+        callsign: 'AERO-ALPHA',
+        shipId: 'aero',
+        score: 128400,
+        wave: 12,
+        kills: 214,
+        maxCombo: 6.4,
+        device: 'pc',
+        updatedAt: Date.now() - 3600_000,
+      },
+      {
+        pilotId: 'seed_ace_02',
+        callsign: 'ORBIT-STAR',
+        shipId: 'morph',
+        score: 64200,
+        wave: 7,
+        kills: 118,
+        maxCombo: 4.8,
+        device: 'mobile',
+        updatedAt: Date.now() - 1800_000,
+      },
+    ];
+    await installMockTelemetryApi(context, trackedEvents, leaderboardStore);
     const page = await context.newPage();
 
     page.on('response', (res) => {
@@ -571,6 +708,62 @@ async function runTests() {
 
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'v4_02_hangar_astra.png') });
     console.log('[e2e] Saved v4_02_hangar_astra.png');
+
+    await page.waitForFunction(
+      () => document.getElementById('hangar-online-text')?.textContent?.includes('在线 7 人'),
+      null,
+      { timeout: 5000 }
+    );
+    const desktopPresenceLb = await page.evaluate(() => {
+      const box = (sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+      };
+      return {
+        onlineText: document.getElementById('hangar-online-text')?.textContent?.trim() || '',
+        chip: box('.topbar-telemetry-chip'),
+        trophyBtn: box('#hangar-trophy-btn'),
+        lbBtn: box('#hangar-leaderboard-btn'),
+        crest: box('.topbar-center-crest'),
+      };
+    });
+    check(
+      desktopPresenceLb.onlineText === '在线 7 人',
+      `Expected live online pill to read "在线 7 人", got "${desktopPresenceLb.onlineText}"`
+    );
+    check(
+      Boolean(desktopPresenceLb.lbBtn) && desktopPresenceLb.lbBtn.width >= 60,
+      `Expected #hangar-leaderboard-btn visible at 1440x900, got ${JSON.stringify(desktopPresenceLb.lbBtn)}`
+    );
+    check(
+      !rectsOverlap(desktopPresenceLb.lbBtn, desktopPresenceLb.crest) &&
+        !rectsOverlap(desktopPresenceLb.lbBtn, desktopPresenceLb.trophyBtn) &&
+        !rectsOverlap(desktopPresenceLb.lbBtn, desktopPresenceLb.chip),
+      `Expected #hangar-leaderboard-btn clear of crest/trophy/chip at 1440x900: ${JSON.stringify(desktopPresenceLb)}`
+    );
+
+    await page.click('#hangar-leaderboard-btn');
+    await page.waitForFunction(() => document.getElementById('leaderboard-dialog')?.hasAttribute('open'));
+    await page.waitForFunction(() => document.querySelectorAll('#lb-list .lb-row').length >= 2);
+    await sleep(160);
+    const desktopLbModal = await page.evaluate(() => ({
+      onlineVal: document.getElementById('lb-online-val')?.textContent?.trim() || '',
+      rowCount: document.querySelectorAll('#lb-list .lb-row').length,
+      text: document.getElementById('leaderboard-dialog')?.innerText || '',
+    }));
+    check(
+      desktopLbModal.onlineVal.includes('7') && desktopLbModal.rowCount >= 2,
+      `Expected seeded desktop leaderboard rows and onlineVal=7, got ${JSON.stringify(desktopLbModal)}`
+    );
+    assertImmersionPurity(desktopLbModal.text, 'leaderboard-desktop');
+    await assertVisibleImagesLoaded(page, 'leaderboard-desktop');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'v8_01_leaderboard_desktop.png') });
+    console.log('[e2e] Saved v8_01_leaderboard_desktop.png');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.getElementById('leaderboard-dialog')?.hasAttribute('open'));
+    await sleep(120);
 
     // Open hardware & resolution picker popover, inspect purity & geometry, capture v4_07, then dismiss via Escape
     await page.click('#fps-hud-btn');
@@ -1549,6 +1742,47 @@ async function runTests() {
       `Expected gate crash subtitle, got "${crashResultInfo.subtitle}"`
     );
     assertImmersionPurity(crashResultInfo.dialogText, 'gate-crash-result');
+    // Endless Result Leaderboard Submission & Hotkey Focus Guard Verification
+    const lbSubmitCheckBefore = await page.evaluate(() => ({
+      boxHidden: document.getElementById('result-leaderboard-box')?.hidden ?? true,
+      snap: window.__STARFORGE__.getSnapshot(),
+    }));
+    check(
+      lbSubmitCheckBefore.boxHidden === false,
+      `Expected #result-leaderboard-box visible on Endless result with score >= 100, got hidden=${lbSubmitCheckBefore.boxHidden}`
+    );
+    const mutedBeforeTyping = lbSubmitCheckBefore.snap.audio?.muted;
+    const gfxBeforeTyping = lbSubmitCheckBefore.snap.graphicsPreset;
+    await page.click('#result-callsign-input');
+    await page.keyboard.type('ACE-mgf', { delay: 15 });
+    const afterTyping = await page.evaluate(() => ({
+      inputVal: document.getElementById('result-callsign-input')?.value || '',
+      snap: window.__STARFORGE__.getSnapshot(),
+    }));
+    check(
+      afterTyping.inputVal === 'ACE-mgf' &&
+        afterTyping.snap.audio?.muted === mutedBeforeTyping &&
+        afterTyping.snap.graphicsPreset === gfxBeforeTyping,
+      `Expected typing M/G/F inside callsign input NOT to toggle mute or graphics preset: ${JSON.stringify(afterTyping)}`
+    );
+    await page.click('#result-lb-submit-btn');
+    await page.waitForFunction(() => document.getElementById('result-lb-status')?.classList.contains('is-success'));
+    const afterLbSubmit = await page.evaluate(() => ({
+      statusText: document.getElementById('result-lb-status')?.textContent?.trim() || '',
+      btnDisabled: document.getElementById('result-lb-submit-btn')?.hasAttribute('disabled') ?? false,
+    }));
+    check(
+      afterLbSubmit.statusText.includes('已登榜') && afterLbSubmit.btnDisabled === true,
+      `Expected ranked confirmation after submitting Endless score, got ${JSON.stringify(afterLbSubmit)}`
+    );
+    await page.click('#result-open-lb-btn');
+    await page.waitForFunction(() => document.getElementById('leaderboard-dialog')?.hasAttribute('open'));
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(
+      () =>
+        !document.getElementById('leaderboard-dialog')?.hasAttribute('open') &&
+        document.getElementById('result-dialog')?.hasAttribute('open')
+    );
     await page.click('#result-retry-btn');
     await page.waitForFunction(
       () => !document.getElementById('result-dialog')?.hasAttribute('open'),
@@ -1734,23 +1968,30 @@ async function runTests() {
     );
     const hangarTrophy720 = await page.evaluate(() => {
       const t = document.getElementById('hangar-trophy-btn')?.getBoundingClientRect();
+      const lb = document.getElementById('hangar-leaderboard-btn')?.getBoundingClientRect();
       const c = document.querySelector('.topbar-center-crest')?.getBoundingClientRect();
       const chip = document.querySelector('.topbar-telemetry-chip')?.getBoundingClientRect();
       const box = (r) =>
         r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height } : null;
-      return { trophy: box(t), crest: box(c), chip: box(chip) };
+      return { trophy: box(t), lb: box(lb), crest: box(c), chip: box(chip) };
     });
     check(
       Boolean(hangarTrophy720.trophy) && hangarTrophy720.trophy.width > 80,
       'Expected #hangar-trophy-btn visible at 1280x720'
     );
     check(
-      !rectsOverlap(hangarTrophy720.trophy, hangarTrophy720.crest),
-      `Hangar #hangar-trophy-btn overlaps center crest at 1280x720: ${JSON.stringify(hangarTrophy720)}`
+      Boolean(hangarTrophy720.lb) && hangarTrophy720.lb.width >= 32,
+      `Expected #hangar-leaderboard-btn visible at 1280x720, got ${JSON.stringify(hangarTrophy720.lb)}`
     );
     check(
-      !rectsOverlap(hangarTrophy720.trophy, hangarTrophy720.chip),
-      `Hangar #hangar-trophy-btn overlaps telemetry chip at 1280x720: ${JSON.stringify(hangarTrophy720)}`
+      !rectsOverlap(hangarTrophy720.trophy, hangarTrophy720.crest) &&
+        !rectsOverlap(hangarTrophy720.lb, hangarTrophy720.crest),
+      `Hangar left topbar buttons overlap center crest at 1280x720: ${JSON.stringify(hangarTrophy720)}`
+    );
+    check(
+      !rectsOverlap(hangarTrophy720.trophy, hangarTrophy720.chip) &&
+        !rectsOverlap(hangarTrophy720.trophy, hangarTrophy720.lb),
+      `Hangar topbar left items overlap each other at 1280x720: ${JSON.stringify(hangarTrophy720)}`
     );
     passedChecks += 12;
 
@@ -2046,6 +2287,7 @@ async function runTests() {
       isMobile: true,
       deviceScaleFactor: 2,
     });
+    await installMockTelemetryApi(mobileContext, trackedEvents, leaderboardStore);
     const mPage = await mobileContext.newPage();
     mPage.on('response', (res) => {
       if (res.status() >= 400) {
@@ -2223,6 +2465,39 @@ async function runTests() {
         !rectsOverlap(mobileHangar.rightCol, mobileHangar.modeDock),
       `Expected mobile launch button and side panels not to overlap mode dock: ${JSON.stringify({ leftCol: mobileHangar.leftCol, modeDock: mobileHangar.modeDock, rightCol: mobileHangar.rightCol })}`
     );
+    await mPage.waitForFunction(
+      () => document.getElementById('hangar-online-text')?.textContent?.includes('在线 7 人'),
+      null,
+      { timeout: 5000 }
+    );
+    const mobileTopbarPresence = await mPage.evaluate(() => {
+      const box = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+      };
+      return {
+        onlineText: document.getElementById('hangar-online-text')?.textContent?.trim() || '',
+        onlinePill: box(document.querySelector('.topbar-telemetry-chip')),
+        trophyBtn: box(document.getElementById('hangar-trophy-btn')),
+        lbBtn: box(document.getElementById('hangar-leaderboard-btn')),
+        crest: box(document.querySelector('.topbar-center-crest')),
+      };
+    });
+    check(
+      mobileTopbarPresence.onlineText === '在线 7 人' &&
+        Boolean(mobileTopbarPresence.onlinePill) &&
+        mobileTopbarPresence.onlinePill.width > 40 &&
+        Boolean(mobileTopbarPresence.lbBtn) &&
+        mobileTopbarPresence.lbBtn.width >= 30,
+      `Expected mobile Hangar online badge & leaderboard button visible: ${JSON.stringify(mobileTopbarPresence)}`
+    );
+    check(
+      !rectsOverlap(mobileTopbarPresence.lbBtn, mobileTopbarPresence.crest) &&
+        !rectsOverlap(mobileTopbarPresence.lbBtn, mobileTopbarPresence.trophyBtn) &&
+        !rectsOverlap(mobileTopbarPresence.onlinePill, mobileTopbarPresence.crest),
+      `Expected mobile topbar left items zero overlap with crest: ${JSON.stringify(mobileTopbarPresence)}`
+    );
     await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v7_mobile_02_landscape_hangar.png') });
     console.log('[e2e] Saved v7_mobile_02_landscape_hangar.png');
 
@@ -2372,6 +2647,51 @@ async function runTests() {
     console.log('[e2e] Saved v7_mobile_07_landscape_trophy.png');
     await mPage.click('#trophy-dialog .dialog-close-x');
     await mPage.waitForFunction(() => !document.getElementById('trophy-dialog')?.hasAttribute('open'));
+    await sleep(160);
+
+    // Verify mobile landscape Global Endless Leaderboard dialog
+    await mPage.click('#hangar-leaderboard-btn');
+    await mPage.waitForFunction(() => document.getElementById('leaderboard-dialog')?.hasAttribute('open'));
+    await mPage.waitForFunction(() => document.querySelectorAll('#lb-list .lb-row').length >= 3);
+    await sleep(220);
+    const mobileLb = await mPage.evaluate(() => {
+      const box = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+      };
+      const dialog = document.getElementById('leaderboard-dialog');
+      const shell = dialog?.querySelector('.leaderboard-shell');
+      const actions = shell?.querySelector('.lb-dialog-actions');
+      return {
+        dialogOverflowY: dialog ? dialog.scrollHeight - dialog.clientHeight : 0,
+        shellOverflowY: shell ? shell.scrollHeight - shell.clientHeight : 0,
+        shell: box(shell),
+        closeX: box(shell?.querySelector('.dialog-close-x')),
+        listWrap: box(document.getElementById('lb-list-wrap')),
+        actionsDisplay: actions ? getComputedStyle(actions).display : '',
+        rowCount: document.querySelectorAll('#lb-list .lb-row').length,
+      };
+    });
+    check(
+      mobileLb.dialogOverflowY <= 2 && mobileLb.shellOverflowY <= 2,
+      `Expected zero outer scrollbar on mobile #leaderboard-dialog, got dialog=${mobileLb.dialogOverflowY}px shell=${mobileLb.shellOverflowY}px`
+    );
+    check(
+      mobileLb.actionsDisplay === 'none' && mobileLb.rowCount >= 3 && mobileLb.listWrap && mobileLb.listWrap.height >= 140,
+      `Expected mobile leaderboard scrollable list >= 140px with >=3 rows & hidden bottom CTA: ${JSON.stringify(mobileLb)}`
+    );
+    check(
+      mobileLb.shell &&
+        mobileLb.closeX &&
+        mobileLb.closeX.right <= mobileLb.shell.right - mobileLb.shell.width * 0.1,
+      `Expected mobile Leaderboard closeX inward (>=10%): ${JSON.stringify(mobileLb)}`
+    );
+    await assertVisibleImagesLoaded(mPage, 'leaderboard-mobile');
+    await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v8_02_leaderboard_mobile.png') });
+    console.log('[e2e] Saved v8_02_leaderboard_mobile.png');
+    await mPage.click('#leaderboard-dialog .dialog-close-x');
+    await mPage.waitForFunction(() => !document.getElementById('leaderboard-dialog')?.hasAttribute('open'));
     await sleep(160);
 
     await mPage.locator('#hangar-ship-list .hangar-ship-card').nth(0).tap();
@@ -2811,8 +3131,29 @@ async function runTests() {
     await mobileContext.close();
     passedChecks += 18;
 
-    // ==================== STAGE 8: Zero Error Invariant ====================
-    console.log('[e2e] Stage 8: Zero HTTP/Page/Console Error Verification...');
+    // ==================== STAGE 8: Telemetry Coverage & Zero Error Invariant ====================
+    console.log('[e2e] Stage 8: Telemetry Event Coverage & Zero HTTP/Page/Console Error Verification...');
+    const seenEventTypes = new Set(trackedEvents.map((e) => e.event));
+    const seenDevices = new Set(trackedEvents.map((e) => e.device));
+    for (const requiredEv of [
+      'boot_complete',
+      'sortie_start',
+      'act_clear',
+      'upgrade_pick',
+      'sortie_end',
+      'trophy_unlock',
+      'gfx_change',
+    ]) {
+      check(
+        seenEventTypes.has(requiredEv),
+        `Expected telemetry event "${requiredEv}" captured across E2E flow, saw=${JSON.stringify([...seenEventTypes])}`
+      );
+    }
+    check(
+      seenDevices.has('pc') && seenDevices.has('mobile'),
+      `Expected telemetry events from both pc and mobile sessions, saw=${JSON.stringify([...seenDevices])}`
+    );
+    console.log(`[e2e] Telemetry captured ${trackedEvents.length} events (${[...seenEventTypes].join(', ')})`);
     check(httpErrors.length === 0, `HTTP >=400 failures detected: ${JSON.stringify(httpErrors)}`);
     check(pageErrors.length === 0, `Uncaught pageerror(s): ${JSON.stringify(pageErrors)}`);
     check(consoleErrors.length === 0, `Console error(s): ${JSON.stringify(consoleErrors)}`);
