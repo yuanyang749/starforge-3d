@@ -667,6 +667,10 @@ button:hover:not(:disabled) .ui-sheen::after {
   outline-offset: 3px;
 }
 
+body[data-touch='true'] :where(a:any-link, button, summary, [tabindex]):focus-visible {
+  outline: none;
+}
+
 button {
   position: relative;
   overflow: hidden;
@@ -681,6 +685,11 @@ button {
 button:hover:not(:disabled) {
   border-color: var(--cyan);
   box-shadow: 0 0 18px rgba(0, 240, 255, 0.3);
+}
+
+body[data-touch='true'] button:hover:not(:disabled) {
+  border-color: var(--panel-border);
+  box-shadow: none;
 }
 
 button:active:not(:disabled) {
@@ -1523,9 +1532,14 @@ button:disabled {
   box-shadow: none;
 }
 
-.hangar-ship-card:hover:not(:disabled) {
-  transform: translateX(4px);
-  box-shadow: none;
+.hangar-ship-card:focus-visible {
+  outline: none;
+}
+
+.hangar-ship-card .slot-frame-base {
+  opacity: 0.56;
+  filter: saturate(0.22) brightness(0.72);
+  transition: opacity 180ms ease-out, filter 180ms ease-out;
 }
 
 .slot-frame-base,
@@ -1537,18 +1551,44 @@ button:disabled {
   object-fit: fill;
   pointer-events: none;
   z-index: 0;
-  transition: opacity 180ms ease-out;
+  transition: opacity 180ms ease-out, filter 180ms ease-out;
 }
 
 .slot-frame-active {
   opacity: 0;
 }
 
-.hangar-ship-card:hover:not(:disabled) .slot-frame-active {
-  opacity: 0.62;
+@media (hover: hover) and (pointer: fine) {
+  .hangar-ship-card:hover:not(:disabled) {
+    transform: translateX(4px);
+    box-shadow: none;
+  }
+
+  .hangar-ship-card:hover:not(:disabled) .slot-frame-base {
+    opacity: 0.88;
+    filter: saturate(0.85) brightness(0.95);
+  }
+
+  .hangar-ship-card:hover:not(:disabled) .slot-frame-active {
+    opacity: 0.62;
+  }
 }
 
-.hangar-ship-card.is-selected .slot-frame-active,
+body[data-touch='true'] .hangar-ship-card:hover:not(:disabled) {
+  transform: none;
+  border: none;
+  box-shadow: none;
+}
+
+.hangar-ship-card.is-selected .slot-frame-base {
+  opacity: 0;
+}
+
+.hangar-ship-card.is-selected .slot-frame-active {
+  opacity: 1;
+  filter: drop-shadow(0 0 10px rgba(255, 179, 71, 0.42));
+}
+
 .skill-card.is-ready .slot-frame-active {
   opacity: 1;
 }
@@ -7741,6 +7781,207 @@ body[data-mobile='true'][data-orientation='landscape'] .settings-shell .dialog-a
 body[data-mobile='true'][data-orientation='landscape'] .guide-cards-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
+}
+
+/* Mobile Landscape Trophy Gallery — Spacious 2-Column Scrollable Grid */
+body[data-mobile='true'][data-orientation='landscape'] #trophy-dialog {
+  max-width: min(96dvw, 790px);
+  max-height: 98dvh;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-shell {
+  --trophy-h: min(374px, 97dvh);
+  width: min(760px, 95dvw);
+  height: var(--trophy-h);
+  max-height: var(--trophy-h);
+  padding: clamp(46px, 13.2dvh, 50px) clamp(48px, 7.2dvw, 58px) clamp(44px, 12.6dvh, 48px);
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-inner {
+  gap: 0.32rem;
+  overflow: hidden;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-shell .dialog-top-bar {
+  padding-inline: 0.3rem;
+  gap: 0.5rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-shell .dialog-header {
+  gap: 0.45rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-shell .dialog-header-icon {
+  width: 24px;
+  height: 24px;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-shell .dialog-kicker {
+  display: none;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-modal-h1 {
+  font-size: 0.88rem;
+  margin: 0;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-shell .dialog-close-x {
+  width: 26px;
+  height: 26px;
+  font-size: 0.8rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-summary-banner {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.48rem;
+  padding: 0.24rem 0.52rem;
+  border-radius: 8px;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-ring-block {
+  gap: 0.42rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-ring-wrap,
+body[data-mobile='true'][data-orientation='landscape'] .trophy-ring-svg {
+  width: 34px;
+  height: 34px;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-pct-val {
+  font-size: 0.58rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-summary-kicker {
+  display: none;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-summary-copy {
+  gap: 0.04rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-summary-main {
+  font-size: 0.68rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-summary-main strong {
+  font-size: 0.94rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-points-sub {
+  font-size: 0.56rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-tier-counters {
+  grid-template-columns: repeat(4, auto);
+  gap: 0.26rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-tier-stat {
+  padding: 0.16rem 0.36rem;
+  gap: 0.22rem;
+  border-radius: 6px;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-tier-stat img {
+  width: 18px;
+  height: 18px;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-tier-stat span {
+  font-size: 0.52rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-tier-stat strong {
+  font-size: 0.62rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-filter-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 0.24rem;
+  scrollbar-width: none;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-filter-btn {
+  padding: 0.16rem 0.5rem;
+  font-size: 0.62rem;
+  white-space: nowrap;
+  flex: none;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-dialog-actions {
+  display: none;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-cards-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.38rem;
+  padding: 0.06rem 0.24rem 0.12rem 0.02rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-card {
+  grid-template-columns: 46px minmax(0, 1fr);
+  gap: 0.46rem;
+  padding: 0.38rem 0.5rem;
+  border-radius: 8px;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-card-emblem {
+  width: 46px;
+  height: 46px;
+  border-radius: 7px;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-card-medal {
+  width: 38px;
+  height: 38px;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-card-lock-seal {
+  width: 22px;
+  height: 22px;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-card-body {
+  gap: 0.1rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-card-tier-pill {
+  font-size: 0.56rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-card-tier-pill img {
+  width: 13px;
+  height: 13px;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-card-pts {
+  font-size: 0.54rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-card-name {
+  font-size: 0.76rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-card-callsign {
+  display: none;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-card-desc {
+  font-size: 0.6rem;
+  line-height: 1.24;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-card-progress {
+  margin-top: 0.08rem;
+  gap: 0.32rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .trophy-card-prog-label {
+  font-size: 0.54rem;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .trophy-toast,

@@ -4400,7 +4400,7 @@ export class Game {
       this.globalElapsed += rawDt;
 
       this.frameUpdate(rawDt);
-      if (this.useBloom && this.composer) {
+      if (this.composer) {
         this.composer.render(rawDt);
       } else {
         this.renderer.render(this.scene, this.camera);

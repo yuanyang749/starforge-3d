@@ -1398,7 +1398,7 @@ export class EnvironmentSystem {
     if (!mobile || this.disposed) return;
     for (const slot of this.actVideos.values()) {
       const isNeededNow = this.mode === 'combat' && this.currentAct === slot.act;
-      if (!isNeededNow) {
+      if (slot.act !== 1 && !isNeededNow) {
         slot.video.preload = 'none';
       }
     }
@@ -1873,7 +1873,7 @@ export class EnvironmentSystem {
       video.playsInline = true;
       video.setAttribute('playsinline', '');
       video.setAttribute('webkit-playsinline', '');
-      video.preload = this.mobileMode ? 'none' : spec.preload;
+      video.preload = this.mobileMode && spec.act !== 1 ? 'none' : spec.preload;
       video.crossOrigin = 'anonymous';
 
       const slot: ActVideoSlot = {
@@ -1916,6 +1916,9 @@ export class EnvironmentSystem {
       if (shouldPlay) {
         if (this.mobileMode && slot.video.preload === 'none') {
           slot.video.preload = 'auto';
+          if (slot.video.readyState === 0) {
+            slot.video.load();
+          }
         }
         if (slot.video.paused) {
           const playPromise = slot.video.play();

@@ -2203,6 +2203,86 @@ async function runTests() {
     await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v7_mobile_02_landscape_hangar.png') });
     console.log('[e2e] Saved v7_mobile_02_landscape_hangar.png');
 
+    // Verify ship selection exclusivity (no blue border bleed on unselected/selected cards, zero focus outline on touch)
+    await mPage.locator('#hangar-ship-list .hangar-ship-card').nth(1).tap();
+    await sleep(160);
+    await mPage.locator('#hangar-ship-list .hangar-ship-card').nth(2).tap();
+    await sleep(220);
+    await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v7_mobile_02b_hangar_select.png') });
+    console.log('[e2e] Saved v7_mobile_02b_hangar_select.png');
+    const mobileShipStates = await mPage.evaluate(() =>
+      Array.from(document.querySelectorAll('#hangar-ship-list .hangar-ship-card')).map((el) => {
+        const base = el.querySelector('.slot-frame-base');
+        const active = el.querySelector('.slot-frame-active');
+        return {
+          selected: el.classList.contains('is-selected'),
+          baseOpacity: base ? parseFloat(getComputedStyle(base).opacity) : -1,
+          activeOpacity: active ? parseFloat(getComputedStyle(active).opacity) : -1,
+          outlineStyle: getComputedStyle(el).outlineStyle,
+        };
+      })
+    );
+    check(
+      mobileShipStates.length === 4 && mobileShipStates[2].selected === true,
+      `Expected only ship index 2 selected, got ${JSON.stringify(mobileShipStates)}`
+    );
+    check(
+      mobileShipStates[2].baseOpacity === 0 && mobileShipStates[2].activeOpacity === 1,
+      `Expected selected ship card to hide blue base frame and show full amber active frame: ${JSON.stringify(mobileShipStates[2])}`
+    );
+    for (const [idx, st] of mobileShipStates.entries()) {
+      check(
+        st.outlineStyle === 'none',
+        `Expected zero focus outline on mobile ship card #${idx}, got ${st.outlineStyle}`
+      );
+      if (idx !== 2) {
+        check(
+          st.selected === false && st.activeOpacity === 0 && st.baseOpacity < 0.7,
+          `Expected unselected ship card #${idx} muted standby without blue/amber active highlight: ${JSON.stringify(st)}`
+        );
+      }
+    }
+
+    // Verify mobile landscape Trophy gallery has generous scrollable card list height (>= 150px)
+    await mPage.click('#hangar-trophy-btn');
+    await mPage.waitForFunction(() => document.getElementById('trophy-dialog')?.hasAttribute('open'));
+    await sleep(220);
+    const mobileTrophy = await mPage.evaluate(() => {
+      const box = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+      };
+      const shell = document.querySelector('#trophy-dialog .trophy-shell');
+      const actions = shell?.querySelector('.trophy-dialog-actions');
+      return {
+        shell: box(shell),
+        header: box(shell?.querySelector('.dialog-top-bar')),
+        grid: box(document.getElementById('trophy-cards-grid')),
+        actionsDisplay: actions ? getComputedStyle(actions).display : '',
+      };
+    });
+    check(mobileTrophy.actionsDisplay === 'none', `Expected redundant .trophy-dialog-actions hidden on mobile, got ${mobileTrophy.actionsDisplay}`);
+    check(
+      mobileTrophy.grid && mobileTrophy.grid.height >= 150,
+      `Expected mobile #trophy-cards-grid visible height >= 150px, got ${JSON.stringify(mobileTrophy.grid)}`
+    );
+    check(
+      mobileTrophy.shell &&
+        mobileTrophy.header &&
+        mobileTrophy.header.top >= mobileTrophy.shell.top + mobileTrophy.shell.height * 0.12 &&
+        mobileTrophy.grid.bottom <= mobileTrophy.shell.bottom - mobileTrophy.shell.height * 0.11,
+      `Expected mobile Trophy header & scrollable list strictly inside metallic frame notches: ${JSON.stringify(mobileTrophy)}`
+    );
+    await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v7_mobile_07_landscape_trophy.png') });
+    console.log('[e2e] Saved v7_mobile_07_landscape_trophy.png');
+    await mPage.click('#trophy-dialog .dialog-close-x');
+    await mPage.waitForFunction(() => !document.getElementById('trophy-dialog')?.hasAttribute('open'));
+    await sleep(160);
+
+    await mPage.locator('#hangar-ship-list .hangar-ship-card').nth(0).tap();
+    await sleep(220);
+
     // Launch Combat on Mobile & test multi-touch isolation (Finger 1 drag + Finger 2 barrel roll tap)
     await mPage.evaluate(() => window.__STARFORGE__.startSortie('arcade'));
     await sleep(3600);
@@ -2354,6 +2434,14 @@ async function runTests() {
     });
     await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v7_mobile_03_landscape_combat.png') });
     console.log('[e2e] Saved v7_mobile_03_landscape_combat.png');
+
+    const mobileAct1Canvas = await mPage.locator('#game-canvas').screenshot();
+    const mobileAct1Stats = await analyzeFullCanvasPixels(mobileAct1Canvas);
+    console.log(`[e2e] Mobile Act 1 full-canvas meanLuma=${mobileAct1Stats.meanLuma.toFixed(2)}`);
+    check(
+      mobileAct1Stats.meanLuma >= 42,
+      `Expected Mobile Act 1 scene luminance matching PC OutputPass brightness (meanLuma >= 42), got ${mobileAct1Stats.meanLuma.toFixed(2)}`
+    );
 
     // Stress-test top-center telemetry plaque with long Endless Wave label & 7-digit high score
     const telStress = await mPage.evaluate(async () => {
