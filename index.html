@@ -1452,47 +1452,58 @@
         />
         <span class="ui-spotlight" aria-hidden="true"></span>
         <div class="dialog-inner result-inner">
-          <img
-            id="result-medal-img"
-            src="./ui/icons/medal_victory.webp"
-            class="result-medal"
-            alt=""
-            width="256"
-            height="256"
-          />
-          <h2 id="result-dialog-title">战役凯旋 · CAMPAIGN CLEARED</h2>
-          <p id="result-subtitle" class="result-subtitle"></p>
-          <div id="result-stats-grid" class="result-stats-grid"></div>
-          <div id="result-trophies-strip" class="result-trophies-strip" hidden></div>
-          <div id="result-leaderboard-box" class="result-leaderboard-box" hidden>
-            <div class="result-lb-head">
-              <span>全服无尽榜登记 · ENDLESS RANK</span>
-              <button id="result-open-lb-btn" type="button" class="result-lb-view-btn">查看全服榜</button>
+          <div class="result-header">
+            <img
+              id="result-medal-img"
+              src="./ui/icons/medal_victory.webp"
+              class="result-medal"
+              alt=""
+              width="256"
+              height="256"
+            />
+            <div class="result-header-copy">
+              <h2 id="result-dialog-title">战役凯旋 · CAMPAIGN CLEARED</h2>
+              <p id="result-subtitle" class="result-subtitle"></p>
             </div>
-            <div class="result-lb-row">
-              <input
-                id="result-callsign-input"
-                type="text"
-                maxlength="16"
-                autocomplete="nickname"
-                placeholder="输入机师代号（最多 16 字）"
-                aria-label="输入全服排行榜机师代号"
-              />
-              <button id="result-lb-submit-btn" type="button" class="result-lb-submit-btn">上传战绩</button>
+          </div>
+          <div class="result-main-stage">
+            <div class="result-debrief-col">
+              <div id="result-stats-grid" class="result-stats-grid"></div>
+              <div id="result-trophies-strip" class="result-trophies-strip" hidden></div>
             </div>
-            <div id="result-lb-status" class="result-lb-status" aria-live="polite"></div>
+            <div id="result-leaderboard-box" class="result-leaderboard-box" hidden>
+              <div class="result-lb-head">
+                <span class="result-lb-title">登上全服无尽榜 · SUBMIT SCORE</span>
+                <button id="result-open-lb-btn" type="button" class="result-lb-view-btn">查看全服榜</button>
+              </div>
+              <p id="result-lb-lead" class="result-lb-lead">留下机师代号，将本次无尽战绩写入全服排行榜</p>
+              <div class="result-lb-row">
+                <input
+                  id="result-callsign-input"
+                  type="text"
+                  maxlength="16"
+                  autocomplete="nickname"
+                  placeholder="输入机师代号（最多 16 字）"
+                  aria-label="输入全服排行榜机师代号"
+                />
+                <button id="result-lb-submit-btn" type="button" class="result-lb-submit-btn">
+                  立即上传全服战绩 ≫
+                </button>
+              </div>
+              <div id="result-lb-status" class="result-lb-status" aria-live="polite"></div>
+            </div>
           </div>
           <form method="dialog" class="dialog-actions">
             <button id="result-endless-btn" value="endless" class="btn-amber-launch" data-spotlight hidden>
               <span class="ui-spotlight is-amber" aria-hidden="true"></span>
-              <span>挑战无尽深空 (ENDLESS MODE)</span>
+              <span>挑战无尽深空<span class="btn-en-sub"> (ENDLESS MODE)</span></span>
             </button>
-            <button id="result-retry-btn" value="retry" class="btn-primary-launch" data-spotlight autofocus>
+            <button id="result-retry-btn" value="retry" class="btn-primary-launch" data-spotlight>
               <span class="ui-spotlight" aria-hidden="true"></span>
-              <span>再次出击 (SORTIE AGAIN)</span>
+              <span>再次出击<span class="btn-en-sub"> (SORTIE AGAIN)</span></span>
             </button>
             <button id="result-hangar-btn" value="hangar" class="btn-ghost" data-spotlight>
-              返回 3D 机库 (HANGAR)
+              <span>返回 3D 机库<span class="btn-en-sub"> (HANGAR)</span></span>
             </button>
           </form>
         </div>

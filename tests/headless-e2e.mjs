@@ -1751,6 +1751,67 @@ async function runTests() {
       lbSubmitCheckBefore.boxHidden === false,
       `Expected #result-leaderboard-box visible on Endless result with score >= 100, got hidden=${lbSubmitCheckBefore.boxHidden}`
     );
+
+    const desktopResultMetrics = await page.evaluate(() => {
+      const dialog = document.getElementById('result-dialog');
+      const shell = dialog?.querySelector('.result-shell');
+      const inner = dialog?.querySelector('.result-inner');
+      const debrief = dialog?.querySelector('.result-debrief-col');
+      const lbBox = document.getElementById('result-leaderboard-box');
+      const submitBtn = document.getElementById('result-lb-submit-btn');
+      const retryBtn = document.getElementById('result-retry-btn');
+      const rect = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return {
+          left: Math.round(r.left),
+          right: Math.round(r.right),
+          top: Math.round(r.top),
+          bottom: Math.round(r.bottom),
+          width: Math.round(r.width),
+          height: Math.round(r.height),
+        };
+      };
+      const shellCs = shell ? getComputedStyle(shell) : null;
+      return {
+        isEndlessSubmit: dialog?.classList.contains('is-endless-submit') ?? false,
+        isSubmitted: dialog?.classList.contains('is-score-submitted') ?? false,
+        shellFilter: shellCs?.filter || '',
+        shellClipPath: shellCs?.clipPath || '',
+        dialogOverflowY: dialog ? dialog.scrollHeight - dialog.clientHeight : 99,
+        shellOverflowY: shell ? shell.scrollHeight - shell.clientHeight : 99,
+        innerOverflowY: inner ? inner.scrollHeight - inner.clientHeight : 99,
+        debrief: rect(debrief),
+        lbBox: rect(lbBox),
+        submitBtn: rect(submitBtn),
+        retryBtn: rect(retryBtn),
+      };
+    });
+    check(
+      desktopResultMetrics.isEndlessSubmit === true &&
+        desktopResultMetrics.isSubmitted === false &&
+        desktopResultMetrics.shellFilter === 'none' &&
+        desktopResultMetrics.shellClipPath === 'none',
+      `Expected desktop Endless result in 2-column hero state without dark drop-shadow clip box: ${JSON.stringify(desktopResultMetrics)}`
+    );
+    check(
+      desktopResultMetrics.dialogOverflowY <= 2 &&
+        desktopResultMetrics.shellOverflowY <= 2 &&
+        desktopResultMetrics.innerOverflowY <= 2 &&
+        desktopResultMetrics.debrief &&
+        desktopResultMetrics.lbBox &&
+        desktopResultMetrics.submitBtn &&
+        desktopResultMetrics.retryBtn &&
+        desktopResultMetrics.debrief.right <= desktopResultMetrics.lbBox.left + 2 &&
+        desktopResultMetrics.lbBox.width > desktopResultMetrics.debrief.width &&
+        desktopResultMetrics.submitBtn.height >= 40 &&
+        desktopResultMetrics.submitBtn.height > desktopResultMetrics.retryBtn.height &&
+        desktopResultMetrics.submitBtn.bottom >= desktopResultMetrics.lbBox.top + desktopResultMetrics.lbBox.height * 0.65,
+      `Expected desktop 2-column layout with lowered hero upload CTA & zero overflow: ${JSON.stringify(desktopResultMetrics)}`
+    );
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'v8_05_endless_result_desktop.png') });
+    console.log('[e2e] Saved v8_05_endless_result_desktop.png');
+
     const mutedBeforeTyping = lbSubmitCheckBefore.snap.audio?.muted;
     const gfxBeforeTyping = lbSubmitCheckBefore.snap.graphicsPreset;
     await page.click('#result-callsign-input');
@@ -1770,11 +1831,17 @@ async function runTests() {
     const afterLbSubmit = await page.evaluate(() => ({
       statusText: document.getElementById('result-lb-status')?.textContent?.trim() || '',
       btnDisabled: document.getElementById('result-lb-submit-btn')?.hasAttribute('disabled') ?? false,
+      isSubmitted: document.getElementById('result-dialog')?.classList.contains('is-score-submitted') ?? false,
     }));
     check(
-      afterLbSubmit.statusText.includes('已登榜') && afterLbSubmit.btnDisabled === true,
+      afterLbSubmit.statusText.includes('已登榜') &&
+        afterLbSubmit.btnDisabled === true &&
+        afterLbSubmit.isSubmitted === true,
       `Expected ranked confirmation after submitting Endless score, got ${JSON.stringify(afterLbSubmit)}`
     );
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'v8_06_endless_result_submitted_desktop.png') });
+    console.log('[e2e] Saved v8_06_endless_result_submitted_desktop.png');
+    passedChecks += 3;
     await page.click('#result-open-lb-btn');
     await page.waitForFunction(() => document.getElementById('leaderboard-dialog')?.hasAttribute('open'));
     await page.keyboard.press('Escape');
@@ -3128,8 +3195,147 @@ async function runTests() {
       afterBgSnap.mode === 'paused' && afterBgSnap.dialogs.pauseOpen === true,
       `Expected visibilitychange hidden to auto-pause combat, got ${JSON.stringify(afterBgSnap.mode)}`
     );
+
+    // Mobile Landscape Endless Defeat Score-Upload Hero Redesign & Layout Verification
+    await mPage.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.__STARFORGE__.openEndlessResultForQa(24680, 4, 38, true);
+    });
+    await mPage.waitForFunction(
+      () =>
+        document.getElementById('result-dialog')?.hasAttribute('open') &&
+        document.getElementById('result-dialog')?.classList.contains('is-endless-submit')
+    );
+    await sleep(160);
+
+    const mobileResultMetrics = await mPage.evaluate(() => {
+      const dialog = document.getElementById('result-dialog');
+      const shell = dialog?.querySelector('.result-shell');
+      const inner = dialog?.querySelector('.result-inner');
+      const header = dialog?.querySelector('.result-header');
+      const debrief = dialog?.querySelector('.result-debrief-col');
+      const trophyPill = dialog?.querySelector('.result-trophy-pill');
+      const lbBox = document.getElementById('result-leaderboard-box');
+      const submitBtn = document.getElementById('result-lb-submit-btn');
+      const retryBtn = document.getElementById('result-retry-btn');
+      const actions = dialog?.querySelector('.dialog-actions');
+      const rect = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return {
+          left: Math.round(r.left),
+          right: Math.round(r.right),
+          top: Math.round(r.top),
+          bottom: Math.round(r.bottom),
+          width: Math.round(r.width),
+          height: Math.round(r.height),
+        };
+      };
+      const shellCs = shell ? getComputedStyle(shell) : null;
+      const trophyCs = trophyPill ? getComputedStyle(trophyPill) : null;
+      return {
+        isEndlessSubmit: dialog?.classList.contains('is-endless-submit') ?? false,
+        isSubmitted: dialog?.classList.contains('is-score-submitted') ?? false,
+        lbHidden: lbBox?.hidden ?? true,
+        shellFilter: shellCs?.filter || '',
+        shellClipPath: shellCs?.clipPath || '',
+        trophyBorderStyle: trophyCs?.borderTopStyle || '',
+        trophyBorderRadius: trophyCs?.borderRadius || '',
+        dialogText: dialog?.innerText || '',
+        dialogOverflowY: dialog ? dialog.scrollHeight - dialog.clientHeight : 99,
+        shellOverflowY: shell ? shell.scrollHeight - shell.clientHeight : 99,
+        innerOverflowY: inner ? inner.scrollHeight - inner.clientHeight : 99,
+        activeElementId: document.activeElement?.id || '',
+        shell: rect(shell),
+        header: rect(header),
+        debrief: rect(debrief),
+        lbBox: rect(lbBox),
+        submitBtn: rect(submitBtn),
+        retryBtn: rect(retryBtn),
+        actions: rect(actions),
+      };
+    });
+
+    check(
+      mobileResultMetrics.isEndlessSubmit === true &&
+        mobileResultMetrics.isSubmitted === false &&
+        mobileResultMetrics.lbHidden === false &&
+        mobileResultMetrics.activeElementId !== 'result-callsign-input' &&
+        mobileResultMetrics.shellFilter === 'none' &&
+        mobileResultMetrics.shellClipPath === 'none',
+      `Expected mobile Endless result open in hero-submit state without keyboard popup or clipped shadow backdrop: ${JSON.stringify(mobileResultMetrics)}`
+    );
+    check(
+      mobileResultMetrics.trophyBorderStyle === 'none' &&
+        mobileResultMetrics.trophyBorderRadius === '0px',
+      `Expected unlocked trophy item without capsule border/radius: border=${mobileResultMetrics.trophyBorderStyle} radius=${mobileResultMetrics.trophyBorderRadius}`
+    );
+    check(
+      mobileResultMetrics.dialogOverflowY <= 2 &&
+        mobileResultMetrics.shellOverflowY <= 2 &&
+        mobileResultMetrics.innerOverflowY <= 2,
+      `Expected zero scrollbars/overflow on mobile Endless result modal: dialog=${mobileResultMetrics.dialogOverflowY} shell=${mobileResultMetrics.shellOverflowY} inner=${mobileResultMetrics.innerOverflowY}`
+    );
+    check(
+      mobileResultMetrics.shell &&
+        mobileResultMetrics.header &&
+        mobileResultMetrics.actions &&
+        mobileResultMetrics.header.top >= mobileResultMetrics.shell.top + mobileResultMetrics.shell.height * 0.115 &&
+        mobileResultMetrics.actions.bottom <= mobileResultMetrics.shell.bottom - mobileResultMetrics.shell.height * 0.115,
+      `Expected mobile Endless result header & actions strictly inside modal_frame_sci_fi bevels: ${JSON.stringify(mobileResultMetrics)}`
+    );
+    check(
+      mobileResultMetrics.debrief &&
+        mobileResultMetrics.lbBox &&
+        mobileResultMetrics.debrief.right <= mobileResultMetrics.lbBox.left + 2 &&
+        mobileResultMetrics.header.bottom <= mobileResultMetrics.debrief.top + 2 &&
+        mobileResultMetrics.lbBox.bottom <= mobileResultMetrics.actions.top + 2,
+      `Expected crisp non-overlapping 2-column mobile Endless result layout: ${JSON.stringify(mobileResultMetrics)}`
+    );
+    check(
+      mobileResultMetrics.submitBtn &&
+        mobileResultMetrics.retryBtn &&
+        mobileResultMetrics.lbBox.width > mobileResultMetrics.debrief.width &&
+        mobileResultMetrics.submitBtn.width >= 200 &&
+        mobileResultMetrics.submitBtn.height >= 34 &&
+        mobileResultMetrics.submitBtn.height > mobileResultMetrics.retryBtn.height &&
+        mobileResultMetrics.submitBtn.bottom >= mobileResultMetrics.lbBox.top + mobileResultMetrics.lbBox.height * 0.65,
+      `Expected lowered score submission CTA with highest visual priority on mobile Endless defeat: ${JSON.stringify({
+        debriefW: mobileResultMetrics.debrief?.width,
+        lbBoxW: mobileResultMetrics.lbBox?.width,
+        lbBoxTop: mobileResultMetrics.lbBox?.top,
+        lbBoxH: mobileResultMetrics.lbBox?.height,
+        submitBtn: mobileResultMetrics.submitBtn,
+        retryBtn: mobileResultMetrics.retryBtn,
+      })}`
+    );
+    assertImmersionPurity(mobileResultMetrics.dialogText, 'mobile-endless-result');
+
+    await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v8_03_endless_result_mobile.png') });
+    console.log('[e2e] Saved v8_03_endless_result_mobile.png');
+
+    await mPage.fill('#result-callsign-input', 'MOBILE-ACE');
+    await mPage.click('#result-lb-submit-btn');
+    await mPage.waitForFunction(
+      () =>
+        document.getElementById('result-lb-status')?.classList.contains('is-success') &&
+        document.getElementById('result-dialog')?.classList.contains('is-score-submitted')
+    );
+    const mobileAfterSubmit = await mPage.evaluate(() => ({
+      statusText: document.getElementById('result-lb-status')?.textContent?.trim() || '',
+      btnText: document.getElementById('result-lb-submit-btn')?.textContent?.trim() || '',
+      btnDisabled: document.getElementById('result-lb-submit-btn')?.hasAttribute('disabled') ?? false,
+    }));
+    check(
+      mobileAfterSubmit.statusText.includes('已登榜') && mobileAfterSubmit.btnDisabled === true,
+      `Expected mobile Endless score submission confirmation, got ${JSON.stringify(mobileAfterSubmit)}`
+    );
+    await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v8_04_endless_result_submitted_mobile.png') });
+    console.log('[e2e] Saved v8_04_endless_result_submitted_mobile.png');
+
     await mobileContext.close();
-    passedChecks += 18;
+    passedChecks += 25;
 
     // ==================== STAGE 8: Telemetry Coverage & Zero Error Invariant ====================
     console.log('[e2e] Stage 8: Telemetry Event Coverage & Zero HTTP/Page/Console Error Verification...');

@@ -211,6 +211,7 @@ export interface StarforgeQaApi {
   unlockTrophyForQa(id: TrophyId): boolean;
   resetTrophiesForQa(): void;
   setEndlessWaveForQa(wave: number, upgradeStacks?: number): void;
+  openEndlessResultForQa?(score?: number, wave?: number, kills?: number, withTrophy?: boolean): void;
 }
 
 declare global {
@@ -843,6 +844,7 @@ export class Game {
       'result-endless-btn',
       'result-leaderboard-box',
       'result-open-lb-btn',
+      'result-lb-lead',
       'result-callsign-input',
       'result-lb-submit-btn',
       'result-lb-status',
@@ -3201,7 +3203,9 @@ export class Game {
 
     if (res.ok) {
       this.runScoreSubmitted = true;
-      submitBtn.textContent = '已上传';
+      this.dialogs.result.classList.add('is-score-submitted');
+      submitBtn.textContent = '已登榜 ✓';
+      this.els['result-lb-lead'].textContent = '战绩已同步至全服无尽榜，可查看排名或再次出击';
       statusEl.className = 'result-lb-status is-success';
       const rankLabel = res.rank ? `第 ${res.rank} 名` : '已收录';
       const totalLabel = typeof res.totalPlayers === 'number' ? ` / 共 ${res.totalPlayers} 名机师` : '';
@@ -4225,14 +4229,20 @@ export class Game {
     const lbBox = this.els['result-leaderboard-box'];
     const canSubmitEndless = this.waves.isEndless() && Math.round(this.score) >= 100;
     lbBox.hidden = !canSubmitEndless;
+    this.dialogs.result.classList.toggle('is-endless-submit', canSubmitEndless);
+    this.dialogs.result.classList.toggle('is-score-submitted', canSubmitEndless && this.runScoreSubmitted);
     if (canSubmitEndless) {
       const inputEl = this.els['result-callsign-input'] as HTMLInputElement;
       const submitBtn = this.els['result-lb-submit-btn'] as HTMLButtonElement;
       const statusEl = this.els['result-lb-status'];
+      const leadEl = this.els['result-lb-lead'];
       inputEl.value = this.save.getPilotCallsign();
       submitBtn.disabled = this.runScoreSubmitted;
-      submitBtn.textContent = this.runScoreSubmitted ? '已上传' : '上传战绩';
-      statusEl.className = 'result-lb-status';
+      submitBtn.textContent = this.runScoreSubmitted ? '已登榜 ✓' : '立即上传全服战绩 ≫';
+      leadEl.textContent = this.runScoreSubmitted
+        ? '战绩已同步至全服无尽榜，可查看排名或再次出击'
+        : '留下机师代号，将本次无尽战绩写入全服排行榜';
+      statusEl.className = this.runScoreSubmitted ? 'result-lb-status is-success' : 'result-lb-status';
       statusEl.textContent = this.runScoreSubmitted ? '本次出击战绩已上传' : '';
     }
 
@@ -4277,6 +4287,18 @@ export class Game {
     this.dialogs.result.returnValue = '';
     if (!this.dialogs.result.open) {
       this.dialogs.result.showModal();
+    }
+    this.dialogs.result.querySelector<HTMLElement>('.result-inner')?.scrollTo(0, 0);
+    if (canSubmitEndless && !this.runScoreSubmitted) {
+      const retryBtn = document.getElementById('result-retry-btn') as HTMLButtonElement | null;
+      if (retryBtn && document.activeElement === retryBtn) {
+        retryBtn.blur();
+      }
+      if (document.body.dataset.mobile === 'true') {
+        (this.els['result-lb-submit-btn'] as HTMLButtonElement).focus({ preventScroll: true });
+      } else {
+        (this.els['result-callsign-input'] as HTMLInputElement).focus({ preventScroll: true });
+      }
     }
     this.promoteFpsHudToTopLayer();
   }
@@ -7120,6 +7142,31 @@ export class Game {
         const ev = this.waves.forceSetEndlessWaveForQa(wave, upgradeStacks);
         this.handleWaveEvent(ev);
         this.updateHud();
+      },
+
+      openEndlessResultForQa: (score = 24680, wave = 4, kills = 38, withTrophy = true): void => {
+        if (this.state === 'boot') {
+          this.openHangarFromBoot(true);
+        }
+        this.startSortie('endless');
+        this.clearLaunchCountdown(false);
+        const ev = this.waves.forceSetEndlessWaveForQa(wave, Math.max(0, wave - 1));
+        this.handleWaveEvent(ev);
+        this.score = Math.max(100, Math.round(score));
+        this.kills = Math.max(0, Math.round(kills));
+        this.runDurationSec = 94.6;
+        this.playerDeathReason = 'combat';
+        this.playerHp = 0;
+        this.runScoreSubmitted = false;
+        if (withTrophy) {
+          if (!this.trophies.unlock('endless_voyager')) {
+            this.trophies.resetAllForDebug();
+            this.trophies.unlock('endless_voyager');
+          }
+          this.suppressActiveTrophyToastForModal();
+          this.trophyToastQueue.length = 0;
+        }
+        this.showResultDialog(false);
       },
     };
 
