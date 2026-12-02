@@ -1,6 +1,9 @@
 import { metric } from '@vercel/functions';
 import {
+  checkRateLimit,
+  getClientIpHash,
   getRedis,
+  isAllowedOrigin,
   jsonResponse,
   keyPrefix,
   readJsonBody,
@@ -14,6 +17,11 @@ export async function POST(request: Request): Promise<Response> {
   let outcome = 'success';
 
   try {
+    if (!isAllowedOrigin(request)) {
+      outcome = 'forbidden';
+      return jsonResponse({ ok: false, error: 'Forbidden origin' }, 403);
+    }
+
     const body = await readJsonBody<{ sessionId?: unknown }>(request);
     const sessionId = sanitizeId(body?.sessionId, '');
     if (!sessionId) {
@@ -23,6 +31,16 @@ export async function POST(request: Request): Promise<Response> {
 
     const redis = getRedis();
     const key = `${keyPrefix()}:presence:online`;
+    const ipAllowed = await checkRateLimit(
+      redis,
+      `${keyPrefix()}:rl:pr_ip:${getClientIpHash(request)}`,
+      30,
+      60
+    );
+    if (!ipAllowed) {
+      outcome = 'rate_limited';
+      return jsonResponse({ ok: false, error: 'Too many presence pings' }, 429);
+    }
     const now = Date.now();
     const cutoff = now - PRESENCE_WINDOW_MS;
 

@@ -23,7 +23,12 @@ export async function GET(request: Request): Promise<Response> {
 
   try {
     const requiredKey = process.env.STATS_API_KEY;
-    if (requiredKey) {
+    if (!requiredKey) {
+      if (process.env.VERCEL_ENV) {
+        outcome = 'forbidden';
+        return jsonResponse({ ok: false, error: 'Stats endpoint disabled' }, 403);
+      }
+    } else {
       const url = new URL(request.url);
       const queryKey = url.searchParams.get('key');
       const authHeader = request.headers.get('authorization');

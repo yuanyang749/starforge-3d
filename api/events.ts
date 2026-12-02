@@ -2,7 +2,10 @@ import { metric } from '@vercel/functions';
 import {
   ALLOWED_EVENTS,
   ALLOWED_SHIPS,
+  checkRateLimit,
+  getClientIpHash,
   getRedis,
+  isAllowedOrigin,
   jsonResponse,
   keyPrefix,
   readJsonBody,
@@ -28,6 +31,11 @@ export async function POST(request: Request): Promise<Response> {
   let eventType = 'unknown';
 
   try {
+    if (!isAllowedOrigin(request)) {
+      outcome = 'forbidden';
+      return jsonResponse({ ok: false, error: 'Forbidden origin' }, 403);
+    }
+
     const body = await readJsonBody<EventPayload>(request);
     if (!body || typeof body.event !== 'string' || !ALLOWED_EVENTS.has(body.event)) {
       outcome = 'bad_request';
@@ -45,6 +53,11 @@ export async function POST(request: Request): Promise<Response> {
 
     const redis = getRedis();
     const p = keyPrefix();
+    const ipAllowed = await checkRateLimit(redis, `${p}:rl:ev_ip:${getClientIpHash(request)}`, 120, 60);
+    if (!ipAllowed) {
+      outcome = 'rate_limited';
+      return jsonResponse({ ok: false, error: 'Too many telemetry events' }, 429);
+    }
     const today = todayUtcDate();
     const dailyEvKey = `${p}:ev:daily:${today}`;
     const dailyUvKey = `${p}:uv:daily:${today}`;

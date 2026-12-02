@@ -3124,15 +3124,6 @@ export class Game {
 
   // ==================== LIVE PRESENCE & ENDLESS LEADERBOARD ====================
 
-  private escapeHtml(raw: string): string {
-    return raw
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
   private updateOnlineCountUi(online: number | null): void {
     if (!this.els) return;
     const text = online !== null ? `在线 ${online} 人` : '在线 --';
@@ -3191,7 +3182,10 @@ export class Game {
       this.leaderboardData = data;
       this.renderLeaderboardList(data);
     } else if (!this.leaderboardData) {
-      this.els['lb-list'].innerHTML = '<div class="lb-empty-state">暂无法连接全服排行榜服务，请稍后刷新</div>';
+      const errEl = document.createElement('div');
+      errEl.className = 'lb-empty-state';
+      errEl.textContent = '暂无法连接全服排行榜服务，请稍后刷新';
+      this.els['lb-list'].replaceChildren(errEl);
     }
   }
 
@@ -3201,44 +3195,82 @@ export class Game {
 
     const listEl = this.els['lb-list'];
     if (!data.entries || data.entries.length === 0) {
-      listEl.innerHTML =
-        '<div class="lb-empty-state">暂无无尽深空记录，完成一次无尽出击即可冲击全服榜首！</div>';
+      const emptyEl = document.createElement('div');
+      emptyEl.className = 'lb-empty-state';
+      emptyEl.textContent = '暂无无尽深空记录，完成一次无尽出击即可冲击全服榜首！';
+      listEl.replaceChildren(emptyEl);
       return;
     }
 
     const myPilotId = this.telemetry.getPilotId();
     const shipMap = new Map(SHIPS.map((s) => [s.id, s]));
+    const frag = document.createDocumentFragment();
 
-    listEl.innerHTML = data.entries
-      .map((entry) => {
-        const isMe = entry.pilotId === myPilotId;
-        const ship = shipMap.get(entry.shipId as ShipId) ?? SHIPS[0];
-        const tierClass =
-          entry.rank === 1
-            ? 'is-rank-1'
-            : entry.rank === 2
-              ? 'is-rank-2'
-              : entry.rank === 3
-                ? 'is-rank-3'
-                : '';
-        const deviceLabel = entry.device === 'mobile' ? '移动端' : 'PC端';
-        return `
-          <div class="lb-row ${tierClass} ${isMe ? 'is-me' : ''}">
-            <div class="lb-rank-col"><span class="lb-rank-badge">#${entry.rank}</span></div>
-            <div class="lb-pilot-col">
-              <strong class="lb-callsign">${this.escapeHtml(entry.callsign)}${isMe ? ' <em class="lb-me-tag">YOU</em>' : ''}</strong>
-              <span class="lb-pilot-meta">${deviceLabel} · ${entry.kills} 击坠 · x${entry.maxCombo.toFixed(1)}</span>
-            </div>
-            <div class="lb-ship-col">
-              <img src="${ship.badgeIcon}" class="lb-ship-badge" alt="" width="32" height="32" />
-              <span>${this.escapeHtml(ship.nameZh)}</span>
-            </div>
-            <div class="lb-wave-col">W${entry.wave}</div>
-            <div class="lb-score-col">${Math.round(entry.score).toLocaleString()}</div>
-          </div>
-        `;
-      })
-      .join('');
+    for (const entry of data.entries) {
+      const isMe = entry.pilotId === myPilotId;
+      const ship = shipMap.get(entry.shipId as ShipId) ?? SHIPS[0];
+      const tierClass =
+        entry.rank === 1
+          ? 'is-rank-1'
+          : entry.rank === 2
+            ? 'is-rank-2'
+            : entry.rank === 3
+              ? 'is-rank-3'
+              : '';
+      const deviceLabel = entry.device === 'mobile' ? '移动端' : 'PC端';
+
+      const row = document.createElement('div');
+      row.className = ['lb-row', tierClass, isMe ? 'is-me' : ''].filter(Boolean).join(' ');
+
+      const rankCol = document.createElement('div');
+      rankCol.className = 'lb-rank-col';
+      const rankBadge = document.createElement('span');
+      rankBadge.className = 'lb-rank-badge';
+      rankBadge.textContent = `#${entry.rank}`;
+      rankCol.appendChild(rankBadge);
+
+      const pilotCol = document.createElement('div');
+      pilotCol.className = 'lb-pilot-col';
+      const callsignEl = document.createElement('strong');
+      callsignEl.className = 'lb-callsign';
+      callsignEl.appendChild(document.createTextNode(entry.callsign));
+      if (isMe) {
+        callsignEl.appendChild(document.createTextNode(' '));
+        const meTag = document.createElement('em');
+        meTag.className = 'lb-me-tag';
+        meTag.textContent = 'YOU';
+        callsignEl.appendChild(meTag);
+      }
+      const pilotMeta = document.createElement('span');
+      pilotMeta.className = 'lb-pilot-meta';
+      pilotMeta.textContent = `${deviceLabel} · ${entry.kills} 击坠 · x${entry.maxCombo.toFixed(1)}`;
+      pilotCol.append(callsignEl, pilotMeta);
+
+      const shipCol = document.createElement('div');
+      shipCol.className = 'lb-ship-col';
+      const shipImg = document.createElement('img');
+      shipImg.src = ship.badgeIcon;
+      shipImg.className = 'lb-ship-badge';
+      shipImg.alt = '';
+      shipImg.width = 32;
+      shipImg.height = 32;
+      const shipName = document.createElement('span');
+      shipName.textContent = ship.nameZh;
+      shipCol.append(shipImg, shipName);
+
+      const waveCol = document.createElement('div');
+      waveCol.className = 'lb-wave-col';
+      waveCol.textContent = `W${entry.wave}`;
+
+      const scoreCol = document.createElement('div');
+      scoreCol.className = 'lb-score-col';
+      scoreCol.textContent = Math.round(entry.score).toLocaleString();
+
+      row.append(rankCol, pilotCol, shipCol, waveCol, scoreCol);
+      frag.appendChild(row);
+    }
+
+    listEl.replaceChildren(frag);
   }
 
   private async submitCurrentEndlessScore(): Promise<void> {
@@ -3247,8 +3279,19 @@ export class Game {
     const submitBtn = this.els['result-lb-submit-btn'] as HTMLButtonElement;
     const statusEl = this.els['result-lb-status'];
 
-    const callsign = inputEl.value.trim();
-    this.save.setPilotCallsign(callsign);
+    const callsign = inputEl.value
+      .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u00AD\u034F\u061C]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (
+      /[<>"'`\\;{}]/.test(callsign) ||
+      /\$\(|\$\{|(?:javascript|vbscript|data):/i.test(callsign)
+    ) {
+      statusEl.className = 'result-lb-status is-error';
+      statusEl.textContent = '代号包含非法脚本或注入字符，请修改后重试';
+      return;
+    }
 
     this.leaderboardSubmitting = true;
     submitBtn.disabled = true;
@@ -3268,6 +3311,7 @@ export class Game {
     this.leaderboardSubmitting = false;
 
     if (res.ok) {
+      this.save.setPilotCallsign(callsign);
       this.runScoreSubmitted = true;
       this.dialogs.result.classList.add('is-score-submitted');
       submitBtn.textContent = '已登榜 ✓';

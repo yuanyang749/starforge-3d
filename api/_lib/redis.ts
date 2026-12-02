@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Redis } from '@upstash/redis';
 
 export type TelemetryEventName =
@@ -105,6 +106,61 @@ export function toInt(raw: unknown, min: number, max: number, fallback: number):
   return Math.max(min, Math.min(max, Math.round(n)));
 }
 
+export function getClientIpHash(request: Request): string {
+  const fwd = request.headers.get('x-forwarded-for');
+  const firstIp = fwd ? fwd.split(',')[0]?.trim() : '';
+  const realIp = request.headers.get('x-real-ip')?.trim() ?? '';
+  const rawIp = firstIp || realIp || 'unknown';
+  return createHash('sha256').update(rawIp).digest('hex').slice(0, 20);
+}
+
+export async function checkRateLimit(
+  redis: Redis,
+  key: string,
+  maxRequests: number,
+  windowSec: number
+): Promise<boolean> {
+  const count = await redis.incr(key);
+  if (count === 1) {
+    await redis.expire(key, windowSec);
+  }
+  return count <= maxRequests;
+}
+
+function extractHostname(hostHeader: string | null): string {
+  if (!hostHeader) return '';
+  const first = hostHeader.split(',')[0]?.trim() ?? '';
+  if (!first) return '';
+  try {
+    return new URL(`https://${first}`).hostname.toLowerCase();
+  } catch {
+    return first.split(':')[0]?.toLowerCase() ?? '';
+  }
+}
+
+export function isAllowedOrigin(request: Request): boolean {
+  const origin = request.headers.get('origin');
+  if (!origin) return true;
+  if (origin === 'null') return false;
+  try {
+    const originHost = new URL(origin).hostname.toLowerCase();
+    const requestHost =
+      extractHostname(request.headers.get('x-forwarded-host')) ||
+      extractHostname(request.headers.get('host')) ||
+      new URL(request.url).hostname.toLowerCase();
+    if (originHost === requestHost) return true;
+    if (
+      (originHost === 'localhost' || originHost === '127.0.0.1') &&
+      (requestHost === 'localhost' || requestHost === '127.0.0.1')
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export function jsonResponse(
   data: unknown,
   status = 200,
@@ -115,6 +171,7 @@ export function jsonResponse(
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': cacheControl,
+      'X-Content-Type-Options': 'nosniff',
     },
   });
 }

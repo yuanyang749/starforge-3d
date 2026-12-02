@@ -2,17 +2,20 @@ import { metric } from '@vercel/functions';
 import type { Redis } from '@upstash/redis';
 import {
   ALLOWED_SHIPS,
+  checkRateLimit,
+  getClientIpHash,
   getRedis,
+  isAllowedOrigin,
   jsonResponse,
   keyPrefix,
   parseMaybeJson,
   readJsonBody,
-  sanitizeCallsign,
   sanitizeId,
   sanitizeToken,
   toInt,
   type LeaderboardEntry,
 } from './_lib/redis.js';
+import { maskCallsignIfUnsafe, validateAndCleanCallsign } from './_lib/moderation.js';
 
 interface RankedEntry extends LeaderboardEntry {
   rank: number;
@@ -79,7 +82,7 @@ async function fetchLeaderboardSnapshot(
     return {
       rank: idx + 1,
       pilotId: item.member,
-      callsign: sanitizeCallsign(meta?.callsign),
+      callsign: maskCallsignIfUnsafe(meta?.callsign),
       shipId: ALLOWED_SHIPS.has(String(meta?.shipId ?? '')) ? String(meta?.shipId) : 'astra',
       score: Math.max(item.score, meta?.score ?? 0),
       wave: Math.max(1, meta?.wave ?? 1),
@@ -100,7 +103,7 @@ async function fetchLeaderboardSnapshot(
       ? {
           rank: myRank,
           pilotId: pilotId || rawMyMeta.pilotId,
-          callsign: sanitizeCallsign(rawMyMeta.callsign),
+          callsign: maskCallsignIfUnsafe(rawMyMeta.callsign),
           shipId: ALLOWED_SHIPS.has(String(rawMyMeta.shipId)) ? String(rawMyMeta.shipId) : 'astra',
           score: Math.max(0, Number(rawMyMeta.score) || 0),
           wave: Math.max(1, Number(rawMyMeta.wave) || 1),
@@ -146,14 +149,25 @@ export async function POST(request: Request): Promise<Response> {
   let outcome = 'success';
 
   try {
+    if (!isAllowedOrigin(request)) {
+      outcome = 'forbidden';
+      return jsonResponse({ ok: false, error: 'Forbidden origin' }, 403);
+    }
+
     const body = await readJsonBody<SubmitScoreBody>(request);
     if (!body) {
       outcome = 'bad_request';
       return jsonResponse({ ok: false, error: 'Invalid JSON body' }, 400);
     }
 
+    const callsignCheck = validateAndCleanCallsign(body.callsign);
+    if (!callsignCheck.ok) {
+      outcome = 'bad_request';
+      return jsonResponse({ ok: false, error: callsignCheck.reason, code: callsignCheck.code }, 400);
+    }
+    const callsign = callsignCheck.value;
+
     const pilotId = sanitizeId(body.pilotId, '');
-    const callsign = sanitizeCallsign(body.callsign);
     const shipId = sanitizeToken(body.shipId, '', 16);
     const score = toInt(body.score, -1, 100_000_000, -1);
     const wave = toInt(body.wave, -1, 10_000, -1);
@@ -177,8 +191,28 @@ export async function POST(request: Request): Promise<Response> {
       return jsonResponse({ ok: false, error: 'Invalid endless run submission' }, 400);
     }
 
+    const maxPlausibleScore = Math.max(120_000, durationSec * 8_000 + wave * 60_000);
+    const maxPlausibleKills = Math.max(50, durationSec * 15 + wave * 45);
+    const maxPlausibleWave = Math.max(12, Math.ceil(durationSec / 5) + 5);
+    if (
+      durationSec < 3 ||
+      score > maxPlausibleScore ||
+      kills > maxPlausibleKills ||
+      wave > maxPlausibleWave
+    ) {
+      outcome = 'bad_request';
+      return jsonResponse({ ok: false, error: '战绩数据校验异常，请正常游戏后提交' }, 400);
+    }
+
     const redis = getRedis();
     const p = keyPrefix();
+    const ipHash = getClientIpHash(request);
+    const ipAllowed = await checkRateLimit(redis, `${p}:rl:lb_ip:${ipHash}`, 6, 60);
+    if (!ipAllowed) {
+      outcome = 'rate_limited';
+      return jsonResponse({ ok: false, error: '请求过于频繁，请 1 分钟后再试' }, 429);
+    }
+
     const rlKey = `${p}:rl:lb:${pilotId}`;
     const allowed = await redis.set(rlKey, '1', { nx: true, ex: 3 });
     if (allowed !== 'OK') {
