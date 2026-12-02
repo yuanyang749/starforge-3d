@@ -1227,9 +1227,11 @@
               <div class="boss-hud-title-row">
                 <strong id="boss-hud-name">铁幕四足重炮机甲</strong>
                 <span id="boss-hud-threat-badge" class="boss-threat-pill">威胁 IV 级 · 重装要塞</span>
+                <span id="boss-hud-bar-badge" class="boss-hp-bar-badge" aria-label="剩余血条层数">×2</span>
                 <span id="boss-hud-hp-text" class="boss-hp-num">950 / 950</span>
               </div>
               <div class="boss-hp-track">
+                <div id="boss-hud-hp-under" class="boss-hp-under"></div>
                 <div id="boss-hud-hp-ghost" class="boss-hp-ghost"></div>
                 <div id="boss-hud-hp-fill" class="boss-hp-fill"></div>
               </div>
@@ -1543,10 +1545,10 @@
           </div>
 
           <div class="settings-grid">
-            <section class="settings-card" aria-label="声学与音频配置">
+            <section class="settings-card" aria-label="声学与操控配置">
               <div class="settings-card-head">
-                <span class="settings-card-tag">AUDIO MATRIX</span>
-                <h3>声学与配乐终端</h3>
+                <span class="settings-card-tag">AUDIO &amp; CONTROL</span>
+                <h3>声学与操控终端</h3>
               </div>
 
               <div class="settings-row">
@@ -1594,6 +1596,22 @@
                   min="0"
                   max="100"
                   step="5"
+                  value="100"
+                />
+              </div>
+
+              <div class="settings-slider-row settings-sensitivity-row">
+                <div class="settings-slider-label">
+                  <label for="settings-sensitivity-slider">战机操控灵敏度</label>
+                  <output id="settings-sensitivity-val" for="settings-sensitivity-slider">100%</output>
+                </div>
+                <input
+                  id="settings-sensitivity-slider"
+                  class="sci-slider"
+                  type="range"
+                  min="50"
+                  max="200"
+                  step="10"
                   value="100"
                 />
               </div>
@@ -1665,7 +1683,7 @@
               <div class="settings-row is-touch-only">
                 <div class="settings-row-meta">
                   <strong>触控走位模式</strong>
-                  <span>支持相对跟手拖拽或左侧浮动虚拟摇杆</span>
+                  <span>默认左侧浮动虚拟摇杆，可切换跟手拖拽</span>
                 </div>
                 <button
                   id="settings-touch-mode-toggle"
@@ -1675,7 +1693,7 @@
                   data-spotlight
                 >
                   <span class="ui-spotlight" aria-hidden="true"></span>
-                  <span>跟手拖拽</span>
+                  <span>虚拟摇杆</span>
                 </button>
               </div>
 

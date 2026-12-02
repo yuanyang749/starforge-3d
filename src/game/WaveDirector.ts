@@ -64,6 +64,7 @@ export interface ActiveBoss {
   rig: AnimationRig;
   hp: number;
   maxHp: number;
+  hpBarCount: number;
   hitRadius: number;
   pos: THREE.Vector3;
   age: number;
@@ -523,22 +524,22 @@ export class WaveDirector {
 
   setPlayerUpgradeStacks(totalStacks: number): void {
     this.playerUpgradeStacks = Math.max(0, Math.floor(Number.isFinite(totalStacks) ? totalStacks : 0));
-    if (this.endlessMode) {
-      this.bossScaleFactor = this.getCombatScaling().bossHpMult;
-    }
+    this.bossScaleFactor = this.getCombatScaling().bossHpMult;
   }
 
   getCombatScaling(): CombatScalingSnapshot {
     if (!this.endlessMode) {
       const actStep = Math.max(0, this.currentAct - 1);
+      const u = this.playerUpgradeStacks;
+      const campaignBossMult = +(1 + u * 0.1 + u * u * 0.008).toFixed(2);
       return {
         enemyHpMult: +(1 + actStep * 0.25).toFixed(2),
-        bossHpMult: 1.0,
+        bossHpMult: campaignBossMult,
         enemyFireRateMult: +(1 + actStep * 0.14).toFixed(2),
         enemyBulletSpeedMult: +(1 + actStep * 0.14).toFixed(2),
         enemyDamageMult: 1.0,
         scoreMult: 1.0,
-        playerUpgradeStacks: this.playerUpgradeStacks,
+        playerUpgradeStacks: u,
       };
     }
 
@@ -787,10 +788,13 @@ export class WaveDirector {
 
     const scaling = this.getCombatScaling();
     const scale = this.endlessMode ? scaling.bossHpMult : this.bossScaleFactor;
-    // Prevent Endless bosses on Act 1/2 rotation (Wave 6, 9, ...) from dropping below Wave 3's base HP floor
-    const effectiveBaseHp = this.endlessMode ? Math.max(cfg.maxHp, 1280) : cfg.maxHp;
+    // Prevent Endless bosses on Act 1/2 rotation (Wave 6, 9, ...) from dropping below Endless base HP floor
+    const effectiveBaseHp = this.endlessMode ? Math.max(cfg.maxHp, 3600) : cfg.maxHp;
     const partBaseScale = effectiveBaseHp / Math.max(1, cfg.maxHp);
     const scaledMaxHp = Math.round(effectiveBaseHp * scale);
+    const hpBarCount = this.endlessMode
+      ? Math.min(12, 3 + Math.floor(this.endlessWave / 3))
+      : act + 1;
 
     const introStartPos =
       act === 1
@@ -859,6 +863,7 @@ export class WaveDirector {
       rig,
       hp: scaledMaxHp,
       maxHp: scaledMaxHp,
+      hpBarCount,
       hitRadius: act === 5 ? 6.2 : act === 4 ? 5.4 : act === 1 ? 5.2 : 4.8,
       pos: inst.root.position,
       age: 0,

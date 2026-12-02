@@ -73,6 +73,8 @@ export interface StarforgeBossSnapshot {
   act: number;
   hp: number;
   maxHp: number;
+  hpBarCount: number;
+  remainingHpBars: number;
   entering: boolean;
   introProgress: number;
   dying: boolean;
@@ -172,6 +174,7 @@ export interface StarforgeSnapshot {
   isTouchDevice: boolean;
   portraitLocked: boolean;
   touchControlMode: TouchControlMode;
+  controlSensitivity: number;
   playerPos: {
     x: number;
     y: number;
@@ -298,6 +301,46 @@ interface ActivePickupToast {
 const MAX_PLAYER_BULLETS = 240;
 const MAX_ENEMY_BULLETS = 280;
 const MAX_PICKUPS = 32;
+const BOSS_HIT_GUARD = -9999;
+
+interface BossHpLayerTheme {
+  fill: string;
+  glow: string;
+  badge: string;
+}
+
+const BOSS_HP_LAYERS: readonly BossHpLayerTheme[] = [
+  {
+    fill: 'linear-gradient(90deg, #dc2626, #ff4757)',
+    glow: '0 0 12px rgba(255, 71, 87, 0.72)',
+    badge: '#ff6b7a',
+  },
+  {
+    fill: 'linear-gradient(90deg, #ea580c, #ffb347)',
+    glow: '0 0 12px rgba(255, 179, 71, 0.7)',
+    badge: '#ffb347',
+  },
+  {
+    fill: 'linear-gradient(90deg, #ca8a04, #fde047)',
+    glow: '0 0 12px rgba(253, 224, 71, 0.65)',
+    badge: '#fde047',
+  },
+  {
+    fill: 'linear-gradient(90deg, #059669, #34d399)',
+    glow: '0 0 12px rgba(52, 211, 153, 0.68)',
+    badge: '#34d399',
+  },
+  {
+    fill: 'linear-gradient(90deg, #0284c7, #38e8ff)',
+    glow: '0 0 12px rgba(56, 232, 255, 0.7)',
+    badge: '#38e8ff',
+  },
+  {
+    fill: 'linear-gradient(90deg, #7c3aed, #e879f9)',
+    glow: '0 0 12px rgba(232, 121, 249, 0.72)',
+    badge: '#e879f9',
+  },
+];
 const GRAPHICS_PRESET_ORDER: readonly GraphicsPreset[] = ['auto', '720p', '1080p', '1440p', 'native'];
 const FORBIDDEN_GPU_META_RE =
   /GPT|Claude|Opus|Scenario-Labs|CC BY|PROMPT|提示词|千模|\.glb|\btris\b|AI ARMADA|AI 舰队|真实骨骼|跳字/gi;
@@ -405,6 +448,8 @@ export class Game {
   private currentTimeScale = 1.0;
   private bossIntroHideTimer: number | null = null;
   private bossHudChargeTimer: number | null = null;
+  private bossLayerBreakTimer: number | null = null;
+  private lastBossHpLayer = -1;
   private screenShake = 0;
   private score = 0;
   private kills = 0;
@@ -422,7 +467,8 @@ export class Game {
   private isTouchDevice = false;
   private isMobileDevice = false;
   private portraitLocked = false;
-  private touchControlMode: TouchControlMode = 'drag';
+  private touchControlMode: TouchControlMode = 'joystick';
+  private controlSensitivity = 1.0;
   private usingTouchControl = false;
   private activeMovePointerId: number | null = null;
   private touchDragOriginX = 0;
@@ -547,6 +593,7 @@ export class Game {
     this.showHudLegend = this.save.isHudLegendVisible();
     this.graphicsPreset = this.save.getGraphicsPreset();
     this.touchControlMode = this.save.getTouchControlMode();
+    this.controlSensitivity = this.save.getControlSensitivity();
     document.body.dataset.screen = this.state;
     this.detectDeviceCapabilities();
 
@@ -816,7 +863,9 @@ export class Game {
       'boss-hud',
       'boss-hud-name',
       'boss-hud-threat-badge',
+      'boss-hud-bar-badge',
       'boss-hud-hp-text',
+      'boss-hud-hp-under',
       'boss-hud-hp-ghost',
       'boss-hud-hp-fill',
       'boss-parts-row',
@@ -858,6 +907,8 @@ export class Game {
       'settings-autofire-toggle',
       'settings-legend-toggle',
       'settings-touch-mode-toggle',
+      'settings-sensitivity-slider',
+      'settings-sensitivity-val',
       'guide-tab-controls',
       'guide-tab-combat',
       'guide-panel-controls',
@@ -949,7 +1000,7 @@ export class Game {
       pauseBox.innerHTML =
         this.isMobileDevice || this.isTouchDevice
           ? `
-            <div class="pause-tip-item"><strong>移动闪避</strong><span>单指跟手拖拽（设置可切摇杆）</span></div>
+            <div class="pause-tip-item"><strong>移动闪避</strong><span>单指浮动虚拟摇杆（设置可切拖拽）</span></div>
             <div class="pause-tip-item"><strong>战术翻滚</strong><span>点翻滚钮或双指轻点弹反</span></div>
             <div class="pause-tip-item"><strong>终极过载</strong><span>满能轻触右下琥珀大招钮</span></div>
             <div class="pause-tip-item"><strong>首领破位</strong><span>优先击碎外挂武器削弱弹幕</span></div>
@@ -971,7 +1022,7 @@ export class Game {
             <img src="./ui/icons/icon_thruster.webp" class="guide-card-icon" alt="" width="256" height="256" />
             <div class="guide-card-body">
               <div class="guide-card-title">单指机动与自动火控</div>
-              <p>单指在战区任意位置<strong>跟手滑动</strong>精准闪避弹幕（设置中可切换<strong>浮动虚拟摇杆</strong>）；主炮默认全程自动连射，专心走位即可。</p>
+              <p>单指按住战区滑动<strong>浮动虚拟摇杆</strong>精准闪避弹幕（设置中可切换<strong>跟手拖拽</strong>）；主炮默认全程自动连射，专心走位即可。</p>
             </div>
           </article>
 
@@ -2059,6 +2110,17 @@ export class Game {
       this.sound.playUiClick();
     });
 
+    const sensitivitySlider = this.els['settings-sensitivity-slider'] as HTMLInputElement;
+    sensitivitySlider.addEventListener('input', () => {
+      this.controlSensitivity = THREE.MathUtils.clamp(Number(sensitivitySlider.value) / 100, 0.5, 2.0);
+      this.save.setControlSensitivity(this.controlSensitivity);
+      this.syncSettingsDialogUi();
+    });
+    sensitivitySlider.addEventListener('change', () => {
+      this.sound.unlock();
+      this.sound.playUiClick();
+    });
+
     this.els['guide-tab-controls'].addEventListener('click', () => {
       this.setGuideTab('controls');
       this.sound.unlock();
@@ -2217,8 +2279,8 @@ export class Game {
           } else {
             const spanW = Math.max(260, window.innerWidth * 0.56);
             const spanH = Math.max(170, window.innerHeight * 0.56);
-            const worldScaleX = 24.4 / spanW;
-            const worldScaleY = 13.0 / spanH;
+            const worldScaleX = (24.4 / spanW) * this.controlSensitivity;
+            const worldScaleY = (13.0 / spanH) * this.controlSensitivity;
             const dx = e.clientX - this.touchDragOriginX;
             const dy = e.clientY - this.touchDragOriginY;
             const rawX = this.touchShipOriginX + dx * worldScaleX;
@@ -2727,11 +2789,15 @@ export class Game {
     if (legendLabel) legendLabel.textContent = this.showHudLegend ? '显示 ON' : '隐藏 OFF';
 
     const touchModeBtn = this.els['settings-touch-mode-toggle'];
-    const isDrag = this.touchControlMode === 'drag';
-    touchModeBtn.setAttribute('aria-pressed', isDrag ? 'true' : 'false');
-    touchModeBtn.classList.toggle('is-on', isDrag);
+    const isJoystick = this.touchControlMode === 'joystick';
+    touchModeBtn.setAttribute('aria-pressed', isJoystick ? 'true' : 'false');
+    touchModeBtn.classList.add('is-on');
     const touchModeLabel = touchModeBtn.querySelector('span:last-child');
-    if (touchModeLabel) touchModeLabel.textContent = isDrag ? '跟手拖拽' : '虚拟摇杆';
+    if (touchModeLabel) touchModeLabel.textContent = isJoystick ? '虚拟摇杆' : '跟手拖拽';
+
+    const sensPct = Math.round(this.controlSensitivity * 100);
+    (this.els['settings-sensitivity-slider'] as HTMLInputElement).value = String(sensPct);
+    this.els['settings-sensitivity-val'].textContent = `${sensPct}%`;
 
     this.syncSettingsGfxUi();
   }
@@ -4487,11 +4553,17 @@ export class Game {
     this.els['boss-hud-name'].textContent = cfg.nameZh;
     this.els['boss-hud-threat-badge'].textContent = cfg.threatTag;
     this.els['boss-hud-intel'].textContent = cfg.tacticalIntel;
+    this.lastBossHpLayer = -1;
     this.els['boss-hud-hp-ghost'].style.width = '100%';
     if (this.bossHudChargeTimer !== null) {
       window.clearTimeout(this.bossHudChargeTimer);
       this.bossHudChargeTimer = null;
     }
+    if (this.bossLayerBreakTimer !== null) {
+      window.clearTimeout(this.bossLayerBreakTimer);
+      this.bossLayerBreakTimer = null;
+    }
+    this.els['boss-hud-hp-fill'].parentElement?.classList.remove('is-layer-break');
     hud.classList.remove('is-charging');
     if (playChargeAnim) {
       void hud.offsetWidth;
@@ -4509,12 +4581,76 @@ export class Game {
     if (!boss) {
       this.els['boss-hud'].hidden = true;
       document.body.classList.remove('has-boss-hud');
+      this.lastBossHpLayer = -1;
       return;
     }
-    const pct = Math.max(0, (boss.hp / boss.maxHp) * 100);
-    this.els['boss-hud-hp-fill'].style.width = `${pct}%`;
-    this.els['boss-hud-hp-ghost'].style.width = `${pct}%`;
-    this.els['boss-hud-hp-text'].textContent = `${Math.max(0, Math.ceil(boss.hp))} / ${boss.maxHp}`;
+
+    const totalBars = Math.max(1, boss.hpBarCount);
+    const hpPerBar = Math.max(1, boss.maxHp / totalBars);
+    const activeBars =
+      boss.hp > 0 ? Math.min(totalBars, Math.max(1, Math.ceil(boss.hp / hpPerBar))) : 0;
+    const layerPct =
+      activeBars > 0
+        ? THREE.MathUtils.clamp(((boss.hp - (activeBars - 1) * hpPerBar) / hpPerBar) * 100, 0, 100)
+        : 0;
+
+    const fillEl = this.els['boss-hud-hp-fill'];
+    const underEl = this.els['boss-hud-hp-under'];
+    const ghostEl = this.els['boss-hud-hp-ghost'];
+    const badgeEl = this.els['boss-hud-bar-badge'];
+    const layerBroken =
+      this.lastBossHpLayer !== -1 && activeBars > 0 && activeBars < this.lastBossHpLayer;
+
+    if (activeBars > 0) {
+      const theme = BOSS_HP_LAYERS[(activeBars - 1) % BOSS_HP_LAYERS.length];
+      fillEl.style.width = `${layerPct}%`;
+      fillEl.style.background = theme.fill;
+      fillEl.style.boxShadow = theme.glow;
+
+      if (activeBars > 1) {
+        const underTheme = BOSS_HP_LAYERS[(activeBars - 2) % BOSS_HP_LAYERS.length];
+        underEl.style.width = '100%';
+        underEl.style.background = underTheme.fill;
+      } else {
+        underEl.style.width = '0%';
+      }
+
+      if (layerBroken) {
+        ghostEl.style.transition = 'none';
+        ghostEl.style.width = '100%';
+        void ghostEl.offsetWidth;
+        ghostEl.style.transition = '';
+
+        const track = fillEl.parentElement;
+        if (track) {
+          if (this.bossLayerBreakTimer !== null) {
+            window.clearTimeout(this.bossLayerBreakTimer);
+          }
+          track.classList.remove('is-layer-break');
+          void track.offsetWidth;
+          track.classList.add('is-layer-break');
+          this.bossLayerBreakTimer = window.setTimeout(() => {
+            track.classList.remove('is-layer-break');
+            this.bossLayerBreakTimer = null;
+          }, 320);
+        }
+      }
+      ghostEl.style.width = `${layerPct}%`;
+
+      badgeEl.textContent = `×${activeBars}`;
+      badgeEl.style.setProperty('--bar-accent', theme.badge);
+      badgeEl.classList.toggle('is-final-bar', activeBars === 1);
+    } else {
+      fillEl.style.width = '0%';
+      underEl.style.width = '0%';
+      ghostEl.style.width = '0%';
+      badgeEl.textContent = '×0';
+      badgeEl.style.setProperty('--bar-accent', BOSS_HP_LAYERS[0].badge);
+      badgeEl.classList.remove('is-final-bar');
+    }
+
+    this.lastBossHpLayer = activeBars;
+    this.els['boss-hud-hp-text'].textContent = `${Math.max(0, Math.ceil(boss.hp)).toLocaleString()} / ${boss.maxHp.toLocaleString()}`;
     this.els['boss-parts-row'].innerHTML = boss.parts
       .map((p) => {
         if (p.destroyed) {
@@ -5076,28 +5212,32 @@ export class Game {
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) ky += 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) ky -= 1;
 
+    const sens = this.controlSensitivity;
+    const respFactor = Math.pow(sens, 0.7);
+    const pointerReachScale = Math.max(1.0, sens);
     const targetX =
       kx !== 0
-        ? THREE.MathUtils.clamp(this.playerPos.x + kx * 6.5, -12, 12)
+        ? THREE.MathUtils.clamp(this.playerPos.x + kx * 6.5 * sens, -12, 12)
         : this.usingTouchControl
           ? this.touchControlMode === 'joystick'
-            ? THREE.MathUtils.clamp(this.playerPos.x + this.joystickVec.x * 8.5, -12, 12)
+            ? THREE.MathUtils.clamp(this.playerPos.x + this.joystickVec.x * 4.8 * sens, -12, 12)
             : THREE.MathUtils.clamp(this.touchTargetPos.x, -12, 12)
-          : THREE.MathUtils.clamp(this.pointerAimNDC.x * 12, -12, 12);
+          : THREE.MathUtils.clamp(this.pointerAimNDC.x * 12 * pointerReachScale, -12, 12);
     const targetY =
       ky !== 0
-        ? THREE.MathUtils.clamp(this.playerPos.y + ky * 4.8, -6.4, 6.4)
+        ? THREE.MathUtils.clamp(this.playerPos.y + ky * 4.8 * sens, -6.4, 6.4)
         : this.usingTouchControl
           ? this.touchControlMode === 'joystick'
-            ? THREE.MathUtils.clamp(this.playerPos.y + this.joystickVec.y * 6.0, -6.4, 6.4)
+            ? THREE.MathUtils.clamp(this.playerPos.y + this.joystickVec.y * 3.5 * sens, -6.4, 6.4)
             : THREE.MathUtils.clamp(this.touchTargetPos.y, -6.4, 6.4)
-          : THREE.MathUtils.clamp(this.pointerAimNDC.y * 6.4, -6.4, 6.4);
+          : THREE.MathUtils.clamp(this.pointerAimNDC.y * 6.4 * pointerReachScale, -6.4, 6.4);
 
-    const speed = this.activeShip.moveSpeed * this.upgrades.speedMult;
+    const speed = this.activeShip.moveSpeed * this.upgrades.speedMult * respFactor;
     const desiredVx = (targetX - this.playerPos.x) * (speed * 0.42);
     const desiredVy = (targetY - this.playerPos.y) * (speed * 0.42);
-    this.playerVel.x = THREE.MathUtils.lerp(this.playerVel.x, desiredVx, Math.min(1, dt * 11));
-    this.playerVel.y = THREE.MathUtils.lerp(this.playerVel.y, desiredVy, Math.min(1, dt * 11));
+    const lerpRate = 11 * Math.sqrt(respFactor);
+    this.playerVel.x = THREE.MathUtils.lerp(this.playerVel.x, desiredVx, Math.min(1, dt * lerpRate));
+    this.playerVel.y = THREE.MathUtils.lerp(this.playerVel.y, desiredVy, Math.min(1, dt * lerpRate));
 
     this.playerPos.x = THREE.MathUtils.clamp(this.playerPos.x + this.playerVel.x * dt, -12.2, 12.2);
     this.playerPos.y = THREE.MathUtils.clamp(this.playerPos.y + this.playerVel.y * dt, -6.5, 6.5);
@@ -5932,7 +6072,7 @@ export class Game {
 
       // 2. Check Boss & Destructible Parts First!
       const boss = this.waves.activeBoss;
-      if (boss && !boss.dying) {
+      if (boss && !boss.dying && !boss.entering && !b.hitIds.has(BOSS_HIT_GUARD)) {
         let hitSomething = false;
         let hitDmg = 0;
 
@@ -5944,6 +6084,7 @@ export class Game {
           if (b.hitIds.has(partUid)) continue;
           if (b.pos.distanceToSquared(p.worldPos) <= (p.hitRadius + 0.65) * (p.hitRadius + 0.65)) {
             b.hitIds.add(partUid);
+            b.hitIds.add(BOSS_HIT_GUARD);
             const isCrit =
               (this.activeShip.id === 'aero' && this.ultimateActiveTimer > 0) ||
               Math.random() < this.upgrades.critChance;
@@ -5955,9 +6096,9 @@ export class Game {
         }
 
         // Core hull fallback
-        if (!hitSomething && !b.hitIds.has(-9999)) {
+        if (!hitSomething && !b.hitIds.has(BOSS_HIT_GUARD)) {
           if (b.pos.distanceToSquared(boss.pos) <= (boss.hitRadius + 0.6) * (boss.hitRadius + 0.6)) {
-            b.hitIds.add(-9999);
+            b.hitIds.add(BOSS_HIT_GUARD);
             const isCrit =
               (this.activeShip.id === 'aero' && this.ultimateActiveTimer > 0) ||
               Math.random() < this.upgrades.critChance;
@@ -6722,31 +6863,39 @@ export class Game {
       getSnapshot: (): StarforgeSnapshot => {
         const boss = this.waves.activeBoss;
         const bossSnapshot = boss
-          ? {
-              active: !boss.dying,
-              id: boss.config.id,
-              act: boss.config.act,
-              hp: Math.max(0, Math.round(boss.hp)),
-              maxHp: boss.maxHp,
-              entering: boss.entering,
-              introProgress: +(
-                boss.entering
-                  ? THREE.MathUtils.clamp(boss.introElapsed / Math.max(0.01, boss.introDuration), 0, 1)
-                  : 1
-              ).toFixed(3),
-              dying: boss.dying,
-              deathTimer: +boss.deathTimer.toFixed(3),
-              parts: boss.parts.map(
-                (p): StarforgeBossPartSnapshot => ({
-                  id: p.id,
-                  nodeName: p.nodeName,
-                  labelZh: p.labelZh,
-                  hp: Math.max(0, Math.round(p.hp)),
-                  maxHp: p.maxHp,
-                  destroyed: p.destroyed,
-                })
-              ),
-            }
+          ? (() => {
+              const hpBarCount = Math.max(1, boss.hpBarCount);
+              const hpPerBar = Math.max(1, boss.maxHp / hpBarCount);
+              const remainingHpBars =
+                boss.hp > 0 ? Math.min(hpBarCount, Math.max(1, Math.ceil(boss.hp / hpPerBar))) : 0;
+              return {
+                active: !boss.dying,
+                id: boss.config.id,
+                act: boss.config.act,
+                hp: Math.max(0, Math.round(boss.hp)),
+                maxHp: boss.maxHp,
+                hpBarCount,
+                remainingHpBars,
+                entering: boss.entering,
+                introProgress: +(
+                  boss.entering
+                    ? THREE.MathUtils.clamp(boss.introElapsed / Math.max(0.01, boss.introDuration), 0, 1)
+                    : 1
+                ).toFixed(3),
+                dying: boss.dying,
+                deathTimer: +boss.deathTimer.toFixed(3),
+                parts: boss.parts.map(
+                  (p): StarforgeBossPartSnapshot => ({
+                    id: p.id,
+                    nodeName: p.nodeName,
+                    labelZh: p.labelZh,
+                    hp: Math.max(0, Math.round(p.hp)),
+                    maxHp: p.maxHp,
+                    destroyed: p.destroyed,
+                  })
+                ),
+              };
+            })()
           : null;
 
         return {
@@ -6824,6 +6973,7 @@ export class Game {
           isTouchDevice: this.isTouchDevice,
           portraitLocked: this.portraitLocked,
           touchControlMode: this.touchControlMode,
+          controlSensitivity: this.controlSensitivity,
           playerPos: {
             x: +this.playerPos.x.toFixed(3),
             y: +this.playerPos.y.toFixed(3),

@@ -1075,6 +1075,54 @@ async function runTests() {
     await assertFpsHudVisible(page, 'pause-dialog');
     passedChecks += 2;
 
+    // 4c. Desktop Settings Dialog: Sensitivity slider inside Left card (alongside BGM/SFX)
+    await page.click('#pause-dialog button[value="settings"]');
+    await page.waitForFunction(() => document.getElementById('settings-dialog')?.hasAttribute('open'));
+    await sleep(200);
+    const pcSettingsCheck = await page.evaluate(() => {
+      const cards = Array.from(document.querySelectorAll('#settings-dialog .settings-card'));
+      const leftCard = cards[0];
+      const sensSlider = document.getElementById('settings-sensitivity-slider');
+      const bgmSlider = document.getElementById('settings-bgm-slider');
+      const sfxSlider = document.getElementById('settings-sfx-slider');
+      const sliderVisible = sensSlider ? getComputedStyle(sensSlider).display !== 'none' : false;
+      if (sensSlider) {
+        sensSlider.value = '130';
+        sensSlider.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      const valAfter = document.getElementById('settings-sensitivity-val')?.textContent?.trim() || '';
+      const snapAfter = window.__STARFORGE__.getSnapshot().controlSensitivity;
+      return {
+        leftContainsAllThree:
+          Boolean(leftCard && sensSlider && bgmSlider && sfxSlider) &&
+          leftCard.contains(bgmSlider) &&
+          leftCard.contains(sfxSlider) &&
+          leftCard.contains(sensSlider),
+        sliderVisible,
+        valAfter,
+        snapAfter,
+      };
+    });
+    check(
+      pcSettingsCheck.leftContainsAllThree &&
+        pcSettingsCheck.sliderVisible &&
+        pcSettingsCheck.valAfter === '130%' &&
+        pcSettingsCheck.snapAfter === 1.3,
+      `Expected PC #settings-sensitivity-slider inside left card alongside BGM/SFX and working at 130%, got ${JSON.stringify(pcSettingsCheck)}`
+    );
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'v8_07_settings_desktop.png') });
+    console.log('[e2e] Saved v8_07_settings_desktop.png');
+    await page.evaluate(() => {
+      const sensSlider = document.getElementById('settings-sensitivity-slider');
+      if (sensSlider) {
+        sensSlider.value = '100';
+        sensSlider.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+    await page.click('#settings-dialog button[value="close"]');
+    await page.waitForFunction(() => document.getElementById('pause-dialog')?.hasAttribute('open'));
+    passedChecks += 1;
+
     await page.click('#pause-dialog button[value="resume"]');
     await page.waitForFunction(
       () =>
@@ -1239,6 +1287,7 @@ async function runTests() {
       snap: window.__STARFORGE__.getSnapshot(),
       partPills: document.querySelectorAll('#boss-parts-row .boss-part-pill').length,
       threatBadge: document.getElementById('boss-hud-threat-badge')?.textContent?.trim() || '',
+      barBadge: document.getElementById('boss-hud-bar-badge')?.textContent?.trim() || '',
       intelLine: document.getElementById('boss-hud-intel')?.textContent?.trim() || '',
       hudText: document.getElementById('boss-hud')?.innerText || '',
       hasBossHpGhost: Boolean(document.getElementById('boss-hud-hp-ghost')),
@@ -1258,7 +1307,10 @@ async function runTests() {
       'Expected #boss-hud-hp-ghost trailing Boss HP element'
     );
     check(
-      act1BossInfo.snap.boss?.act === 1 && act1BossInfo.partPills === 2,
+      act1BossInfo.snap.boss?.act === 1 &&
+        act1BossInfo.snap.boss?.hpBarCount === 2 &&
+        act1BossInfo.barBadge === '×2' &&
+        act1BossInfo.partPills === 2,
       `Act 1 boss HUD mismatch: ${JSON.stringify(act1BossInfo)}`
     );
     check(
@@ -1295,11 +1347,15 @@ async function runTests() {
       snap: window.__STARFORGE__.getSnapshot(),
       partPills: document.querySelectorAll('#boss-parts-row .boss-part-pill').length,
       threatBadge: document.getElementById('boss-hud-threat-badge')?.textContent?.trim() || '',
+      barBadge: document.getElementById('boss-hud-bar-badge')?.textContent?.trim() || '',
       intelLine: document.getElementById('boss-hud-intel')?.textContent?.trim() || '',
       hudText: document.getElementById('boss-hud')?.innerText || '',
     }));
     check(
-      act2BossInfo.snap.boss?.act === 2 && act2BossInfo.partPills === 2,
+      act2BossInfo.snap.boss?.act === 2 &&
+        act2BossInfo.snap.boss?.hpBarCount === 3 &&
+        act2BossInfo.barBadge === '×3' &&
+        act2BossInfo.partPills === 2,
       `Act 2 boss HUD mismatch: ${JSON.stringify(act2BossInfo)}`
     );
     check(
@@ -1361,11 +1417,15 @@ async function runTests() {
       snap: window.__STARFORGE__.getSnapshot(),
       partPills: document.querySelectorAll('#boss-parts-row .boss-part-pill').length,
       threatBadge: document.getElementById('boss-hud-threat-badge')?.textContent?.trim() || '',
+      barBadge: document.getElementById('boss-hud-bar-badge')?.textContent?.trim() || '',
       intelLine: document.getElementById('boss-hud-intel')?.textContent?.trim() || '',
       hudText: document.getElementById('boss-hud')?.innerText || '',
     }));
     check(
-      act3BossInfo.snap.boss?.act === 3 && act3BossInfo.partPills === 2,
+      act3BossInfo.snap.boss?.act === 3 &&
+        act3BossInfo.snap.boss?.hpBarCount === 4 &&
+        act3BossInfo.barBadge.startsWith('×') &&
+        act3BossInfo.partPills === 2,
       `Act 3 boss HUD mismatch: ${JSON.stringify(act3BossInfo)}`
     );
     check(
@@ -1403,11 +1463,15 @@ async function runTests() {
       snap: window.__STARFORGE__.getSnapshot(),
       partPills: document.querySelectorAll('#boss-parts-row .boss-part-pill').length,
       threatBadge: document.getElementById('boss-hud-threat-badge')?.textContent?.trim() || '',
+      barBadge: document.getElementById('boss-hud-bar-badge')?.textContent?.trim() || '',
       intelLine: document.getElementById('boss-hud-intel')?.textContent?.trim() || '',
       hudText: document.getElementById('boss-hud')?.innerText || '',
     }));
     check(
-      act4DesertInfo.snap.boss?.act === 4 && act4DesertInfo.partPills === 2,
+      act4DesertInfo.snap.boss?.act === 4 &&
+        act4DesertInfo.snap.boss?.hpBarCount === 5 &&
+        act4DesertInfo.barBadge === '×5' &&
+        act4DesertInfo.partPills === 2,
       `Act 4 (Desert) boss HUD mismatch: ${JSON.stringify(act4DesertInfo)}`
     );
     check(
@@ -1471,11 +1535,17 @@ async function runTests() {
       snap: window.__STARFORGE__.getSnapshot(),
       partPills: document.querySelectorAll('#boss-parts-row .boss-part-pill').length,
       threatBadge: document.getElementById('boss-hud-threat-badge')?.textContent?.trim() || '',
+      barBadge: document.getElementById('boss-hud-bar-badge')?.textContent?.trim() || '',
+      fillBg: document.getElementById('boss-hud-hp-fill')?.style.background || '',
       intelLine: document.getElementById('boss-hud-intel')?.textContent?.trim() || '',
       hudText: document.getElementById('boss-hud')?.innerText || '',
     }));
     check(
-      act5BeforeInfo.snap.boss?.act === 5 && act5BeforeInfo.partPills === 2,
+      act5BeforeInfo.snap.boss?.act === 5 &&
+        act5BeforeInfo.snap.boss?.hpBarCount === 6 &&
+        act5BeforeInfo.snap.boss?.remainingHpBars === 6 &&
+        act5BeforeInfo.barBadge === '×6' &&
+        act5BeforeInfo.partPills === 2,
       `Act 5 boss HUD mismatch: ${JSON.stringify(act5BeforeInfo)}`
     );
     check(
@@ -1547,7 +1617,31 @@ async function runTests() {
       `Expected boss.dying === false after breaking single part, got ${act5AfterPart.snap.boss.dying}`
     );
     await assertVisibleImagesLoaded(page, 'boss-hud');
-    passedChecks += 1;
+
+    // Peel Act 5 Boss from bar 6 (Violet) cleanly into bar 5 (Cyan over Emerald under-layer)
+    await page.evaluate(() => {
+      const s = window.__STARFORGE__.getSnapshot();
+      if (!s.boss) return;
+      const barHp = s.boss.maxHp / s.boss.hpBarCount;
+      const targetHp = barHp * 4.62;
+      const delta = Math.max(0, s.boss.hp - targetHp);
+      if (delta > 0) window.__STARFORGE__.damageBossCore(delta);
+    });
+    await sleep(180);
+    const act5PeelInfo = await page.evaluate(() => ({
+      snap: window.__STARFORGE__.getSnapshot(),
+      barBadge: document.getElementById('boss-hud-bar-badge')?.textContent?.trim() || '',
+      fillBg: document.getElementById('boss-hud-hp-fill')?.style.background || '',
+      underWidthPx: document.getElementById('boss-hud-hp-under')?.getBoundingClientRect().width ?? 0,
+    }));
+    check(
+      act5PeelInfo.snap.boss?.remainingHpBars === 5 &&
+        act5PeelInfo.barBadge === '×5' &&
+        act5PeelInfo.underWidthPx > 0 &&
+        act5PeelInfo.fillBg !== act5BeforeInfo.fillBg,
+      `Expected Act 5 Boss to drop from ×6 (Violet) to ×5 (Cyan) with visible under-layer, got ${JSON.stringify(act5PeelInfo)}`
+    );
+    passedChecks += 2;
 
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'v4_06_boss_hud.png') });
     console.log('[e2e] Saved v4_06_boss_hud.png');
@@ -2822,7 +2916,7 @@ async function runTests() {
     await assertRectFitsViewport(mobileHudInit.rollRect, 844, 390, 'Mobile circular roll button');
     await assertRectFitsViewport(mobileHudInit.ultRect, 844, 390, 'Mobile circular ult button');
 
-    // Dispatch synthetic PointerEvent('touch') sequence verifying Finger 1 drag + Finger 2 roll isolation
+    // Dispatch synthetic PointerEvent('touch') sequence verifying default Virtual Joystick + Finger 2 roll isolation
     await mPage.evaluate(() => {
       const canvas = document.getElementById('game-canvas');
       canvas.dispatchEvent(
@@ -2838,17 +2932,21 @@ async function runTests() {
         new PointerEvent('pointermove', {
           pointerId: 101,
           pointerType: 'touch',
-          clientX: 330,
-          clientY: 185,
+          clientX: 254,
+          clientY: 205,
           bubbles: true,
         })
       );
     });
-    await sleep(220);
+    await sleep(200);
     const afterTouchDrag = await mPage.evaluate(() => window.__STARFORGE__.getSnapshot());
     check(
+      afterTouchDrag.touchControlMode === 'joystick',
+      `Expected mobile default touchControlMode='joystick', got ${JSON.stringify(afterTouchDrag.touchControlMode)}`
+    );
+    check(
       afterTouchDrag.playerPos.x > 1.2,
-      `Expected relative touch drag right to steer ship right (playerPos.x > 1.2), got ${JSON.stringify(afterTouchDrag.playerPos)}`
+      `Expected default virtual joystick right deflection to steer ship right (playerPos.x > 1.2), got ${JSON.stringify(afterTouchDrag.playerPos)}`
     );
 
     // While Finger 1 (pointerId 101) is still held down, Finger 2 (pointerId 102) triggers Barrel Roll!
@@ -2884,7 +2982,7 @@ async function runTests() {
       `Expected Finger 2 tapping bottom-right skill NOT to pull ship toward corner, got playerPos.x=${duringRollTouch.playerPos.x}`
     );
 
-    // Move Finger 1 left while still active & verify steering still obeys Finger 1 cleanly, then cancel
+    // Reverse Finger 1 full-left while still active & verify steering obeys Finger 1 cleanly, then cancel
     await mPage.evaluate(() => {
       window.dispatchEvent(
         new PointerEvent('pointermove', {
@@ -2896,11 +2994,11 @@ async function runTests() {
         })
       );
     });
-    await sleep(240);
+    await sleep(300);
     const afterDragLeft = await mPage.evaluate(() => window.__STARFORGE__.getSnapshot());
     check(
-      afterDragLeft.playerPos.x < afterTouchDrag.playerPos.x - 1.0,
-      `Expected Finger 1 still active after Finger 2 tap to steer left cleanly: before=${afterTouchDrag.playerPos.x}, after=${afterDragLeft.playerPos.x}`
+      afterDragLeft.playerPos.x < duringRollTouch.playerPos.x - 1.5,
+      `Expected Finger 1 still active after Finger 2 tap to steer left cleanly: before=${duringRollTouch.playerPos.x}, after=${afterDragLeft.playerPos.x}`
     );
     await mPage.evaluate(() => {
       window.dispatchEvent(
@@ -3137,22 +3235,33 @@ async function runTests() {
       const hotkeyStrip = shell?.querySelector('.settings-hotkey-strip');
       const desktopOnlyRow = shell?.querySelector('.settings-row.is-desktop-only');
       const keyHintEl = shell?.querySelector('.settings-sub-label .key-hint-text');
+      const cards = Array.from(shell?.querySelectorAll('.settings-card') || []);
+      const leftCard = cards[0];
+      const maxCardOverflowY = cards.reduce((acc, c) => Math.max(acc, c.scrollHeight - c.clientHeight), 0);
+      const sensSlider = document.getElementById('settings-sensitivity-slider');
+      const sensValEl = document.getElementById('settings-sensitivity-val');
+      const touchModeLabel = document.getElementById('settings-touch-mode-toggle')?.textContent?.trim() || '';
       return {
         shell: box(shell),
         topBar: box(shell?.querySelector('.dialog-top-bar')),
         closeX: box(shell?.querySelector('.dialog-close-x')),
         confirmBtn: box(shell?.querySelector('.dialog-actions button[value="close"]')),
         overflowY: inner ? inner.scrollHeight - inner.clientHeight : 0,
+        maxCardOverflowY,
         scrollTop: inner ? inner.scrollTop : -1,
         hotkeyDisplay: hotkeyStrip ? getComputedStyle(hotkeyStrip).display : '',
         desktopRowDisplay: desktopOnlyRow ? getComputedStyle(desktopOnlyRow).display : '',
         gfxKeyHintDisplay: keyHintEl ? getComputedStyle(keyHintEl).display : '',
+        hasSensSlider: Boolean(sensSlider),
+        leftContainsSensSlider: Boolean(leftCard && sensSlider && leftCard.contains(sensSlider)),
+        sensDefaultVal: sensValEl?.textContent?.trim() || '',
+        touchModeLabel,
         gfxPills,
       };
     });
     check(
-      mobileSettings.overflowY <= 2 && mobileSettings.scrollTop === 0,
-      `Expected zero vertical scroll overflow & scrollTop=0 in mobile Settings dialog, got overflow=${mobileSettings.overflowY}px scrollTop=${mobileSettings.scrollTop}`
+      mobileSettings.overflowY <= 2 && mobileSettings.maxCardOverflowY <= 2 && mobileSettings.scrollTop === 0,
+      `Expected zero vertical scroll overflow & scrollTop=0 in mobile Settings dialog, got overflow=${mobileSettings.overflowY}px cardOverflow=${mobileSettings.maxCardOverflowY}px scrollTop=${mobileSettings.scrollTop}`
     );
     check(
       mobileSettings.shell &&
@@ -3176,6 +3285,28 @@ async function runTests() {
         `Expected mobile Settings pill "${pill.text}" zero horizontal clipping: scrollW=${pill.scrollW} clientW=${pill.clientW}`
       );
     }
+    check(
+      mobileSettings.hasSensSlider &&
+        mobileSettings.leftContainsSensSlider &&
+        mobileSettings.sensDefaultVal === '100%' &&
+        mobileSettings.touchModeLabel === '虚拟摇杆',
+      `Expected #settings-sensitivity-slider inside left card & default touch mode 虚拟摇杆, got ${JSON.stringify(mobileSettings)}`
+    );
+    const sensResult = await mPage.evaluate(() => {
+      const slider = document.getElementById('settings-sensitivity-slider');
+      if (!slider) return null;
+      slider.value = '150';
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      return {
+        valText: document.getElementById('settings-sensitivity-val')?.textContent?.trim() || '',
+        snapSens: window.__STARFORGE__.getSnapshot().controlSensitivity,
+      };
+    });
+    check(
+      sensResult?.valText === '150%' && sensResult?.snapSens === 1.5,
+      `Expected control sensitivity slider to update readout to 150% and snapshot.controlSensitivity=1.5, got ${JSON.stringify(sensResult)}`
+    );
+    passedChecks += 2;
     await mPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v7_mobile_06_landscape_settings.png') });
     console.log('[e2e] Saved v7_mobile_06_landscape_settings.png');
 

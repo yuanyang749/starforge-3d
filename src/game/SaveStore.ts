@@ -20,6 +20,7 @@ export interface SaveData {
   endlessUnlocked: boolean;
   graphicsPreset: GraphicsPreset;
   touchControlMode: TouchControlMode;
+  controlSensitivity: number;
   pilotId: string;
   pilotCallsign: string;
 }
@@ -52,6 +53,11 @@ function sanitizeCallsignInput(raw: unknown): string {
 function clampUnit(raw: unknown, fallback: number): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
   return Math.max(0, Math.min(1, raw));
+}
+
+function clampSensitivity(raw: unknown, fallback: number): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
+  return Math.round(Math.max(0.5, Math.min(2.0, raw)) * 100) / 100;
 }
 
 function sanitizeGraphicsPreset(raw: unknown): GraphicsPreset {
@@ -90,7 +96,8 @@ function defaultSave(): SaveData {
     showHudLegend: true,
     endlessUnlocked: false,
     graphicsPreset: 'auto',
-    touchControlMode: 'drag',
+    touchControlMode: 'joystick',
+    controlSensitivity: 1.0,
     pilotId: generatePilotId(),
     pilotCallsign: '',
   };
@@ -155,7 +162,8 @@ export class SaveStore {
         showHudLegend: typeof p.showHudLegend === 'boolean' ? p.showHudLegend : true,
         endlessUnlocked: Boolean(p.endlessUnlocked) || hasLegacyClear,
         graphicsPreset: sanitizeGraphicsPreset(p.graphicsPreset),
-        touchControlMode: p.touchControlMode === 'joystick' ? 'joystick' : 'drag',
+        touchControlMode: p.touchControlMode === 'drag' ? 'drag' : 'joystick',
+        controlSensitivity: clampSensitivity(p.controlSensitivity, 1.0),
         pilotId: sanitizePilotId(p.pilotId) || generatePilotId(),
         pilotCallsign: sanitizeCallsignInput(p.pilotCallsign),
       };
@@ -243,7 +251,16 @@ export class SaveStore {
   }
 
   setTouchControlMode(mode: TouchControlMode): void {
-    this.data.touchControlMode = mode === 'joystick' ? 'joystick' : 'drag';
+    this.data.touchControlMode = mode === 'drag' ? 'drag' : 'joystick';
+    this.persist();
+  }
+
+  getControlSensitivity(): number {
+    return this.data.controlSensitivity;
+  }
+
+  setControlSensitivity(val: number): void {
+    this.data.controlSensitivity = clampSensitivity(val, 1.0);
     this.persist();
   }
 

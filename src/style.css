@@ -3347,8 +3347,39 @@ body[data-touch='true'] .hangar-ship-card:hover:not(:disabled) {
   text-box: trim-both cap alphabetic;
 }
 
-.boss-hp-num {
+.boss-hp-bar-badge {
   margin-left: auto;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1;
+  padding: 0.14rem 0.44rem;
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+  border: 1px solid var(--bar-accent, #ff4757);
+  color: var(--bar-accent, #ff4757);
+  background: rgba(8, 12, 24, 0.88);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--bar-accent, #ff4757) 38%, transparent);
+  transition: color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.boss-hp-bar-badge.is-final-bar {
+  animation: bossFinalBarPulse 0.95s ease-in-out infinite alternate;
+}
+
+@keyframes bossFinalBarPulse {
+  from {
+    box-shadow: 0 0 8px rgba(255, 71, 87, 0.35);
+    filter: brightness(1);
+  }
+  to {
+    box-shadow: 0 0 16px rgba(255, 71, 87, 0.78);
+    filter: brightness(1.18);
+  }
+}
+
+.boss-hp-num {
+  margin-left: 0;
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
   font-size: 0.84rem;
@@ -3362,10 +3393,15 @@ body[data-touch='true'] .hangar-ship-card:hover:not(:disabled) {
   height: 11px;
   transform: skewX(-16deg);
   border-radius: 2px;
-  background: rgba(36, 8, 16, 0.94);
-  border: 1px solid rgba(255, 71, 87, 0.56);
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.7);
+  background: rgba(12, 14, 26, 0.94);
+  border: 1px solid rgba(255, 110, 130, 0.56);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.72);
   overflow: hidden;
+  transition: filter 160ms ease-out;
+}
+
+.boss-hp-track.is-layer-break {
+  filter: brightness(1.75);
 }
 
 .boss-hp-track::after {
@@ -3377,8 +3413,17 @@ body[data-touch='true'] .hangar-ship-card:hover:not(:disabled) {
   background: repeating-linear-gradient(
     90deg,
     transparent 0 calc(5% - 1.5px),
-    rgba(24, 4, 10, 0.72) calc(5% - 1.5px) 5%
+    rgba(12, 8, 20, 0.68) calc(5% - 1.5px) 5%
   );
+}
+
+.boss-hp-under {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 0;
+  width: 0%;
+  filter: brightness(0.74) saturate(0.92);
+  transition: width 120ms ease-out, background 180ms ease;
 }
 
 .boss-hp-ghost {
@@ -3386,7 +3431,7 @@ body[data-touch='true'] .hangar-ship-card:hover:not(:disabled) {
   inset: 0 auto 0 0;
   z-index: 1;
   width: 100%;
-  background: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.82);
   transition: width 520ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -4726,8 +4771,8 @@ dialog[open]::backdrop {
 .settings-card {
   display: flex;
   flex-direction: column;
-  gap: 0.68rem;
-  padding: 0.85rem 0.95rem;
+  gap: 0.96rem;
+  padding: 0.95rem 1.05rem;
   border: 1px solid rgba(0, 240, 255, 0.26);
   background: linear-gradient(175deg, rgba(6, 15, 34, 0.88), rgba(4, 9, 22, 0.94));
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
@@ -4738,7 +4783,7 @@ dialog[open]::backdrop {
   flex-direction: column;
   gap: 0.08rem;
   border-bottom: 1px solid rgba(0, 240, 255, 0.16);
-  padding-bottom: 0.42rem;
+  padding-bottom: 0.48rem;
 }
 
 .settings-card-tag {
@@ -4811,7 +4856,7 @@ dialog[open]::backdrop {
 .settings-slider-row {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.46rem;
 }
 
 .settings-slider-label {
@@ -4835,6 +4880,7 @@ dialog[open]::backdrop {
   appearance: none;
   width: 100%;
   height: 7px;
+  margin: 5px 0;
   border-radius: 999px;
   background: rgba(12, 26, 54, 0.95);
   border: 1px solid rgba(0, 240, 255, 0.34);
@@ -5469,8 +5515,8 @@ dialog[open]::backdrop {
     padding-inline: 0.9rem;
   }
   .settings-card {
-    padding: 0.68rem 0.78rem;
-    gap: 0.52rem;
+    padding: 0.82rem 0.92rem;
+    gap: 0.8rem;
   }
   .guide-card {
     padding: 0.62rem 0.72rem;
@@ -7482,6 +7528,11 @@ body[data-mobile='true'][data-orientation='landscape'] .boss-hud-title-row stron
   font-size: 0.78rem;
 }
 
+body[data-mobile='true'][data-orientation='landscape'] .boss-hp-bar-badge {
+  font-size: 0.62rem;
+  padding: 0.08rem 0.34rem;
+}
+
 body[data-mobile='true'][data-orientation='landscape'] .boss-threat-pill,
 body[data-mobile='true'][data-orientation='landscape'] .boss-intel-line {
   display: none;
@@ -7905,13 +7956,13 @@ body[data-mobile='true'][data-orientation='landscape'] #settings-dialog {
 
 body[data-mobile='true'][data-orientation='landscape'] .settings-shell {
   width: min(744px, 95dvw);
-  height: min(370px, 96dvh);
-  max-height: 96dvh;
-  padding: clamp(46px, 13.4dvh, 52px) clamp(48px, 7.2dvw, 58px) clamp(46px, 13.4dvh, 52px);
+  height: min(372px, 97dvh);
+  max-height: 97dvh;
+  padding: clamp(46px, 12.8dvh, 50px) clamp(48px, 7.2dvw, 58px) clamp(46px, 12.8dvh, 50px);
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .settings-shell .dialog-inner {
-  gap: 0.36rem;
+  gap: 0.32rem;
   overflow: visible;
 }
 
@@ -7955,15 +8006,19 @@ body[data-mobile='true'][data-orientation='landscape'] .settings-grid {
 
 body[data-mobile='true'][data-orientation='landscape'] .settings-card {
   padding: 0.48rem 0.64rem;
-  gap: 0.4rem;
+  gap: 0.48rem;
   justify-content: flex-start;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .settings-card:first-child {
+  gap: 0.52rem;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .settings-card-head {
   flex-direction: row;
   align-items: baseline;
   justify-content: space-between;
-  padding-bottom: 0.24rem;
+  padding-bottom: 0.22rem;
   gap: 0.4rem;
 }
 
@@ -7981,7 +8036,7 @@ body[data-mobile='true'][data-orientation='landscape'] .settings-row {
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .settings-row-meta strong {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .settings-row-meta span {
@@ -7989,58 +8044,89 @@ body[data-mobile='true'][data-orientation='landscape'] .settings-row-meta span {
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .settings-toggle-btn {
-  padding: 0.24rem 0.58rem;
-  font-size: 0.64rem;
+  padding: 0.28rem 0.56rem;
+  min-width: 5.6rem;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 0.62rem;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .settings-slider-row {
-  gap: 0.24rem;
+  gap: 0.26rem;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .settings-slider-label {
-  font-size: 0.68rem;
+  font-size: 0.66rem;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .settings-slider-label output {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .sci-slider {
   height: 6px;
+  margin: 4px 0;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .sci-slider::-webkit-slider-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  background: #e0f9ff;
+  border: 1.5px solid var(--cyan);
+  box-shadow: 0 0 8px rgba(0, 240, 255, 0.75);
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .sci-slider::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  background: #e0f9ff;
+  border: 1.5px solid var(--cyan);
+  box-shadow: 0 0 8px rgba(0, 240, 255, 0.75);
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .settings-hw-pill {
-  padding: 0.2rem 0.44rem;
-  font-size: 0.56rem;
+  padding: 0.24rem 0.52rem;
+  font-size: 0.58rem;
+  color: #bae6fd;
+  border-left: 2px solid var(--cyan);
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .settings-gfx-block {
-  gap: 0.22rem;
+  gap: 0.3rem;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .settings-sub-label {
-  font-size: 0.58rem;
+  font-size: 0.6rem;
+  color: #94b8d8;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .settings-gfx-pills {
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.2rem;
+  gap: 0.22rem;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .settings-gfx-btn {
-  padding: 0.26rem 0.1rem;
+  padding: 0.34rem 0.08rem;
   font-size: 0.54rem;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+body[data-mobile='true'][data-orientation='landscape'] .settings-gfx-block + .settings-row {
+  margin-top: 0.08rem;
+  padding-top: 0.48rem;
+  border-top: 1px solid rgba(0, 240, 255, 0.16);
+}
+
 body[data-mobile='true'][data-orientation='landscape'] .settings-shell .dialog-actions {
   flex: none;
-  margin-top: 0.04rem;
+  margin-top: 0;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .settings-shell .dialog-actions .btn-primary-launch {
-  padding: 0.4rem 1.4rem;
+  padding: 0.36rem 1.35rem;
   font-size: 0.74rem;
 }
 
