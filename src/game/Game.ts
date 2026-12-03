@@ -172,6 +172,7 @@ export interface StarforgeSnapshot {
   };
   isMobileDevice: boolean;
   isTouchDevice: boolean;
+  isWeChatBrowser: boolean;
   portraitLocked: boolean;
   touchControlMode: TouchControlMode;
   controlSensitivity: number;
@@ -466,6 +467,8 @@ export class Game {
   private readonly keys = new Set<string>();
   private isTouchDevice = false;
   private isMobileDevice = false;
+  private isWeChatBrowser = false;
+  private wechatUrlCopied = false;
   private portraitLocked = false;
   private touchControlMode: TouchControlMode = 'joystick';
   private controlSensitivity = 1.0;
@@ -803,7 +806,15 @@ export class Game {
       'hangar-fullscreen-btn',
       'hangar-control-tip',
       'portrait-guard',
+      'wechat-corner-guide',
+      'portrait-guard-topline-text',
+      'portrait-wechat-steps',
+      'portrait-wechat-browser-step',
+      'portrait-guard-title',
+      'portrait-guard-desc',
+      'portrait-feature-pills',
       'portrait-rotate-btn',
+      'portrait-rotate-btn-label',
       'portrait-guard-status',
       'mobile-joystick',
       'mobile-joystick-knob',
@@ -864,7 +875,6 @@ export class Game {
       'boss-hud-name',
       'boss-hud-threat-badge',
       'boss-hud-bar-badge',
-      'boss-hud-hp-text',
       'boss-hud-hp-under',
       'boss-hud-hp-ghost',
       'boss-hud-hp-fill',
@@ -970,7 +980,9 @@ export class Game {
   private detectDeviceCapabilities(): void {
     const coarse =
       typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-    const uaMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+    const ua = navigator.userAgent || '';
+    const uaMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+    const isWeChat = /MicroMessenger/i.test(ua);
     const touchCapable = coarse || uaMobile || (navigator.maxTouchPoints ?? 0) > 0;
     const minDim = Math.min(window.innerWidth, window.innerHeight);
     const maxDim = Math.max(window.innerWidth, window.innerHeight);
@@ -980,9 +992,11 @@ export class Game {
 
     this.isTouchDevice = touchCapable;
     this.isMobileDevice = isMobile;
+    this.isWeChatBrowser = isWeChat;
     if (typeof document !== 'undefined') {
       document.body.dataset.touch = touchCapable ? 'true' : 'false';
       document.body.dataset.mobile = isMobile ? 'true' : 'false';
+      document.body.dataset.wechat = isWeChat ? 'true' : 'false';
       document.body.dataset.orientation = isPortrait ? 'portrait' : 'landscape';
     }
   }
@@ -1191,6 +1205,93 @@ export class Game {
     }
   }
 
+  private syncPortraitGuardMode(shouldBlock: boolean): void {
+    if (!this.els) return;
+    const cornerGuide = this.els['wechat-corner-guide'];
+    const stepsBox = this.els['portrait-wechat-steps'];
+    const toplineText = this.els['portrait-guard-topline-text'];
+    const titleEl = this.els['portrait-guard-title'];
+    const descEl = this.els['portrait-guard-desc'];
+    const browserStepEl = this.els['portrait-wechat-browser-step'];
+    const pillsEl = this.els['portrait-feature-pills'];
+    const btnLabelEl = this.els['portrait-rotate-btn-label'];
+    const statusEl = this.els['portrait-guard-status'];
+
+    const isWeChat = this.isWeChatBrowser;
+    cornerGuide.hidden = !(isWeChat && shouldBlock);
+    stepsBox.hidden = !isWeChat;
+
+    const setFeaturePills = (labels: readonly [string, string, string]) => {
+      const spans = labels.map((text) => {
+        const s = document.createElement('span');
+        s.textContent = text;
+        return s;
+      });
+      pillsEl.replaceChildren(...spans);
+    };
+
+    if (isWeChat) {
+      const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+      toplineText.textContent = 'WECHAT WEBVIEW · 外部浏览器引导';
+      titleEl.textContent = '请使用默认浏览器打开';
+      descEl.textContent =
+        '微信内置浏览器不支持强制横屏与全屏锁定，请切换至系统默认浏览器以开启全景 3D 战场与 60FPS 操控体验。';
+      browserStepEl.textContent = isIos
+        ? '选择「在默认浏览器 / Safari 中打开」'
+        : '选择「在浏览器打开」';
+      setFeaturePills(['自动横屏全屏', '无顶部栏遮挡', '完整声画体验']);
+      btnLabelEl.textContent = '一键复制游戏链接';
+      if (!this.wechatUrlCopied) {
+        statusEl.textContent =
+          '微信内不支持自动横屏，请按右上角提示跳转系统浏览器，或复制链接手动打开';
+      }
+    } else {
+      toplineText.textContent = 'GYRO ORIENTATION LOCK · 轨道视界校准';
+      titleEl.textContent = '请横置手机 · 开启全景星海';
+      descEl.textContent =
+        '《星穹战翼：破晓远征》采用宽屏 3D 轨道战场设计，横屏全屏可获得完整视野与顺滑多指闪避体验。';
+      setFeaturePills(['全景宽屏视界', '跟手多指操控', '60FPS 全屏沉浸']);
+      btnLabelEl.textContent = '一键进入横屏全屏';
+      statusEl.textContent =
+        '旋转手机横屏即可自动进入；若系统锁定方向，请先在控制中心关闭「竖排方向锁定」';
+    }
+  }
+
+  private async copyUrlForExternalBrowser(): Promise<void> {
+    const url = window.location.href;
+    let copied = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.setAttribute('readonly', 'true');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        ta.remove();
+      } catch {
+        copied = false;
+      }
+    }
+
+    this.wechatUrlCopied = true;
+    this.els['portrait-guard-status'].textContent = copied
+      ? `已复制游戏链接（${window.location.host}），请粘贴到手机默认浏览器地址栏打开`
+      : '请点击右上角「···」并选择「在默认浏览器打开」，也可长按浏览器地址栏复制链接';
+  }
+
   private syncOrientationGuard(): void {
     if (!this.els) return;
     const isPortrait = window.innerHeight > window.innerWidth;
@@ -1203,6 +1304,7 @@ export class Game {
     if (shouldBlock !== this.portraitLocked) {
       this.portraitLocked = shouldBlock;
       if (shouldBlock) {
+        this.wechatUrlCopied = false;
         this.clearInputState();
         guard.hidden = false;
         guard.classList.add('is-active');
@@ -1223,14 +1325,14 @@ export class Game {
           // Safe no-op
         }
         guard.hidden = true;
-        this.els['portrait-guard-status'].textContent =
-          '旋转手机横屏即可自动进入；若系统锁定方向，请先在控制中心关闭「竖排方向锁定」';
+        this.wechatUrlCopied = false;
         this.applyGraphicsSettings();
       }
     } else if (shouldBlock) {
       guard.hidden = false;
       guard.classList.add('is-active');
     }
+    this.syncPortraitGuardMode(shouldBlock);
     this.syncFullscreenUi();
   }
 
@@ -1956,6 +2058,10 @@ export class Game {
     this.els['portrait-rotate-btn'].addEventListener('click', () => {
       this.sound.unlock();
       this.sound.playUiClick();
+      if (this.isWeChatBrowser) {
+        void this.copyUrlForExternalBrowser();
+        return;
+      }
       void this.requestMobileLandscapeFullscreen(true);
     });
 
@@ -4694,7 +4800,6 @@ export class Game {
     }
 
     this.lastBossHpLayer = activeBars;
-    this.els['boss-hud-hp-text'].textContent = `${Math.max(0, Math.ceil(boss.hp)).toLocaleString()} / ${boss.maxHp.toLocaleString()}`;
     this.els['boss-parts-row'].innerHTML = boss.parts
       .map((p) => {
         if (p.destroyed) {
@@ -7015,6 +7120,7 @@ export class Game {
           },
           isMobileDevice: this.isMobileDevice,
           isTouchDevice: this.isTouchDevice,
+          isWeChatBrowser: this.isWeChatBrowser,
           portraitLocked: this.portraitLocked,
           touchControlMode: this.touchControlMode,
           controlSensitivity: this.controlSensitivity,

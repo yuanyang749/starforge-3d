@@ -1628,12 +1628,38 @@ async function runTests() {
       if (delta > 0) window.__STARFORGE__.damageBossCore(delta);
     });
     await sleep(180);
-    const act5PeelInfo = await page.evaluate(() => ({
-      snap: window.__STARFORGE__.getSnapshot(),
-      barBadge: document.getElementById('boss-hud-bar-badge')?.textContent?.trim() || '',
-      fillBg: document.getElementById('boss-hud-hp-fill')?.style.background || '',
-      underWidthPx: document.getElementById('boss-hud-hp-under')?.getBoundingClientRect().width ?? 0,
-    }));
+    const act5PeelInfo = await page.evaluate(() => {
+      const box = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+      };
+      const hud = document.getElementById('boss-hud');
+      const badge = document.getElementById('boss-hud-bar-badge');
+      return {
+        snap: window.__STARFORGE__.getSnapshot(),
+        hasHpNumericText: Boolean(document.getElementById('boss-hud-hp-text')),
+        barBadge: badge?.textContent?.trim() || '',
+        fillBg: document.getElementById('boss-hud-hp-fill')?.style.background || '',
+        underWidthPx: document.getElementById('boss-hud-hp-under')?.getBoundingClientRect().width ?? 0,
+        hudBox: box(hud),
+        badgeBox: box(badge),
+        hudScrollW: hud?.scrollWidth ?? 0,
+        hudClientW: hud?.clientWidth ?? 0,
+      };
+    });
+    check(
+      act5PeelInfo.hasHpNumericText === false,
+      `Expected #boss-hud-hp-text removed from Boss HUD DOM, got ${JSON.stringify(act5PeelInfo)}`
+    );
+    check(
+      act5PeelInfo.hudBox &&
+        act5PeelInfo.badgeBox &&
+        act5PeelInfo.badgeBox.right <= act5PeelInfo.hudBox.right + 0.5 &&
+        act5PeelInfo.badgeBox.left >= act5PeelInfo.hudBox.left &&
+        act5PeelInfo.hudScrollW <= act5PeelInfo.hudClientW + 1,
+      `Expected #boss-hud-bar-badge strictly inside #boss-hud without horizontal overflow: ${JSON.stringify(act5PeelInfo)}`
+    );
     check(
       act5PeelInfo.snap.boss?.remainingHpBars === 5 &&
         act5PeelInfo.barBadge === '×5' &&
@@ -3466,7 +3492,104 @@ async function runTests() {
     console.log('[e2e] Saved v8_04_endless_result_submitted_mobile.png');
 
     await mobileContext.close();
-    passedChecks += 25;
+
+    // WeChat built-in browser simulation (390x844 portrait + MicroMessenger UA)
+    const wechatContext = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      deviceScaleFactor: 2,
+      userAgent:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.48(0x18003030) NetType/WIFI Language/zh_CN',
+    });
+    await installMockTelemetryApi(wechatContext, trackedEvents, leaderboardStore);
+    const wPage = await wechatContext.newPage();
+    wPage.on('response', (res) => {
+      if (res.status() >= 400) {
+        httpErrors.push({ status: res.status(), url: res.url() });
+      }
+    });
+    wPage.on('pageerror', (err) => {
+      pageErrors.push(err?.stack || err?.message || String(err));
+    });
+    wPage.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        consoleErrors.push(msg.text());
+      }
+    });
+
+    await wPage.goto(PREVIEW_URL, { waitUntil: 'domcontentloaded' });
+    await wPage.waitForFunction(
+      () =>
+        Boolean(window.__STARFORGE__) &&
+        document.getElementById('boot-enter-btn')?.getAttribute('disabled') === null,
+      undefined,
+      { timeout: 120000 }
+    );
+    await sleep(240);
+
+    const wechatCheck = await wPage.evaluate(() => {
+      const box = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+      };
+      const guard = document.getElementById('portrait-guard');
+      const corner = document.getElementById('wechat-corner-guide');
+      const steps = document.getElementById('portrait-wechat-steps');
+      const card = guard?.querySelector('.portrait-guard-card');
+      const btn = document.getElementById('portrait-rotate-btn');
+      return {
+        datasetWechat: document.body.dataset.wechat,
+        snap: window.__STARFORGE__.getSnapshot(),
+        guardHidden: guard?.hidden ?? true,
+        cornerHidden: corner?.hidden ?? true,
+        stepsHidden: steps?.hidden ?? true,
+        titleText: document.getElementById('portrait-guard-title')?.textContent?.trim() || '',
+        btnText: btn?.textContent?.trim() || '',
+        cardRect: box(card),
+        cornerRect: box(corner),
+        btnRect: box(btn),
+      };
+    });
+    check(
+      wechatCheck.datasetWechat === 'true' &&
+        wechatCheck.snap.isWeChatBrowser === true &&
+        wechatCheck.guardHidden === false &&
+        wechatCheck.cornerHidden === false &&
+        wechatCheck.stepsHidden === false,
+      `Expected WeChat external-browser guidance active in MicroMessenger UA: ${JSON.stringify(wechatCheck)}`
+    );
+    check(
+      wechatCheck.titleText.includes('默认浏览器') && wechatCheck.btnText.includes('复制'),
+      `Expected WeChat guidance copy & copy-link CTA, got title="${wechatCheck.titleText}" btn="${wechatCheck.btnText}"`
+    );
+    await assertRectFitsViewport(wechatCheck.cardRect, 390, 844, 'WeChat portrait card');
+    await assertRectFitsViewport(wechatCheck.cornerRect, 390, 844, 'WeChat corner arrow guide');
+    check(
+      wechatCheck.cornerRect &&
+        wechatCheck.cardRect &&
+        wechatCheck.cornerRect.bottom <= wechatCheck.cardRect.top + 4,
+      `Expected WeChat corner guide strictly above portrait card without overlap: ${JSON.stringify({
+        cornerRect: wechatCheck.cornerRect,
+        cardRect: wechatCheck.cardRect,
+      })}`
+    );
+
+    await wPage.click('#portrait-rotate-btn');
+    await sleep(120);
+    const wechatAfterCopy = await wPage.evaluate(
+      () => document.getElementById('portrait-guard-status')?.textContent?.trim() || ''
+    );
+    check(
+      wechatAfterCopy.includes('已复制') || wechatAfterCopy.includes('右上角'),
+      `Expected WeChat status update after clicking copy CTA, got "${wechatAfterCopy}"`
+    );
+    await wPage.screenshot({ path: path.join(SCREENSHOT_DIR, 'v8_08_wechat_browser_guide.png') });
+    console.log('[e2e] Saved v8_08_wechat_browser_guide.png');
+
+    await wechatContext.close();
+    passedChecks += 30;
 
     // ==================== STAGE 8: Telemetry Coverage & Zero Error Invariant ====================
     console.log('[e2e] Stage 8: Telemetry Event Coverage & Zero HTTP/Page/Console Error Verification...');

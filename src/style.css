@@ -3291,7 +3291,7 @@ body[data-touch='true'] .hangar-ship-card:hover:not(:disabled) {
 .boss-hud {
   position: relative;
   width: 100%;
-  padding: 0.95rem 1.8rem 1rem;
+  padding: 0.88rem 1.9rem 0.94rem;
   clip-path: polygon(16px 0, calc(100% - 16px) 0, 100% 18%, 100% 82%, calc(100% - 16px) 100%, 16px 100%, 0 82%, 0 18%);
   background: rgba(24, 6, 14, 0.88);
   box-shadow: 0 10px 28px rgba(255, 45, 75, 0.26);
@@ -3305,7 +3305,7 @@ body[data-touch='true'] .hangar-ship-card:hover:not(:disabled) {
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 0.78rem;
+  gap: 0.86rem;
 }
 
 .boss-alert-badge {
@@ -3320,26 +3320,33 @@ body[data-touch='true'] .hangar-ship-card:hover:not(:disabled) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.32rem;
+  gap: 0.36rem;
 }
 
 .boss-hud-title-row {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
+  min-width: 0;
+  gap: 0.52rem;
 }
 
 .boss-hud-title-row strong {
   font-family: var(--font-game);
-  font-size: 1.12rem;
+  font-size: 1.08rem;
   letter-spacing: 0.05em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
   text-shadow: 0 0 12px rgba(255, 71, 87, 0.5);
 }
 
 .boss-threat-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
   font-family: var(--font-mono);
-  font-size: 0.68rem;
-  padding: 0.24rem 0.48rem;
+  font-size: 0.66rem;
+  padding: 0.18rem 0.48rem;
   border-radius: 2px;
   background: rgba(255, 179, 71, 0.18);
   border: 1px solid rgba(255, 179, 71, 0.48);
@@ -3349,12 +3356,16 @@ body[data-touch='true'] .hangar-ship-card:hover:not(:disabled) {
 
 .boss-hp-bar-badge {
   margin-left: auto;
+  flex-shrink: 0;
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
-  font-size: 0.72rem;
+  font-size: 0.84rem;
   font-weight: 800;
+  letter-spacing: 0.04em;
   line-height: 1;
-  padding: 0.14rem 0.44rem;
+  min-width: 2.5rem;
+  text-align: center;
+  padding: 0.2rem 0.56rem;
   clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
   border: 1px solid var(--bar-accent, #ff4757);
   color: var(--bar-accent, #ff4757);
@@ -3378,20 +3389,12 @@ body[data-touch='true'] .hangar-ship-card:hover:not(:disabled) {
   }
 }
 
-.boss-hp-num {
-  margin-left: 0;
-  font-family: var(--font-num);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.84rem;
-  font-weight: 700;
-  color: #fecdd3;
-}
-
 .boss-hp-track {
   position: relative;
-  width: 100%;
-  height: 11px;
-  transform: skewX(-16deg);
+  width: calc(100% - 4px);
+  margin-inline: 2px;
+  height: 13px;
+  transform: skewX(-14deg);
   border-radius: 2px;
   background: rgba(12, 14, 26, 0.94);
   border: 1px solid rgba(255, 110, 130, 0.56);
@@ -3726,9 +3729,15 @@ body[data-touch='true'] .hangar-ship-card:hover:not(:disabled) {
 
 .boss-intel-line {
   font-family: var(--font-display);
-  font-size: 0.74rem;
-  line-height: 1.35;
-  color: #fecaca;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: rgba(254, 202, 202, 0.86);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-top: 0.24rem;
+  margin-top: 0.04rem;
+  border-top: 1px solid rgba(255, 71, 87, 0.2);
 }
 
 /* ==================== Center-Screen 3A Wave Progress Callout ==================== */
@@ -5410,11 +5419,14 @@ dialog[open]::backdrop {
     font-size: 0.84rem;
   }
   .boss-hud {
-    padding: 0.78rem 1.45rem 0.82rem;
+    padding: 0.76rem 1.55rem 0.8rem;
   }
   .boss-alert-badge {
     width: 46px;
     height: 46px;
+  }
+  .boss-hp-track {
+    height: 11px;
   }
   .hud-controls-legend {
     left: 1rem;
@@ -6983,6 +6995,126 @@ body[data-mobile='true'][data-orientation='landscape'] .mobile-fs-pill {
   color: #7ea3c9;
 }
 
+.wechat-corner-guide {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 4;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.35rem;
+  max-width: calc(100dvw - 24px);
+  pointer-events: none;
+}
+
+.wechat-corner-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.42rem 0.76rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 179, 71, 0.62);
+  background: linear-gradient(135deg, rgba(10, 22, 46, 0.94), rgba(22, 16, 8, 0.92));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 18px rgba(255, 179, 71, 0.28);
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #fef3c7;
+  white-space: nowrap;
+}
+
+.wc-dots {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.06rem 0.36rem;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 240, 255, 0.55);
+  background: rgba(0, 240, 255, 0.14);
+  color: var(--cyan);
+  font-family: var(--font-mono);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.wechat-corner-arrow {
+  flex: none;
+  filter: drop-shadow(0 0 8px rgba(255, 179, 71, 0.65));
+  animation: wcArrowFloat 1.5s ease-in-out infinite alternate;
+}
+
+@keyframes wcArrowFloat {
+  from {
+    transform: translate3d(-2px, 3px, 0);
+  }
+  to {
+    transform: translate3d(2px, -3px, 0);
+  }
+}
+
+body[data-wechat='true'] .portrait-gyro-stage {
+  display: none;
+}
+
+body[data-wechat='true'] .portrait-guard-card {
+  margin-top: 2.2rem;
+  max-height: calc(100dvh - 4.2rem);
+}
+
+.portrait-wechat-steps {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  margin: 0.12rem 0 0.08rem;
+}
+
+.wc-step-item {
+  display: flex;
+  align-items: center;
+  gap: 0.62rem;
+  padding: 0.48rem 0.68rem;
+  text-align: left;
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  background: linear-gradient(135deg, rgba(7, 19, 42, 0.88), rgba(4, 10, 24, 0.92));
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+
+.wc-step-num {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  font-family: var(--font-num);
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--amber);
+  border: 1px solid rgba(255, 179, 71, 0.56);
+  background: rgba(255, 179, 71, 0.14);
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+
+.wc-step-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+}
+
+.wc-step-copy strong {
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #f1f5f9;
+}
+
+.wc-step-copy span {
+  font-size: 0.64rem;
+  color: var(--text-dim);
+}
+
 /* ==================== Mobile Landscape Experience Overrides ==================== */
 
 body[data-mobile='true'] #fps-hud,
@@ -7516,7 +7648,19 @@ body[data-mobile='true'][data-orientation='landscape'] .hud-score-wrap strong {
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .boss-hud {
-  padding: 0.42rem 0.72rem;
+  padding: 0.48rem 1.08rem 0.52rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .boss-hud-inner {
+  gap: 0.52rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .boss-hud-body {
+  gap: 0.26rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .boss-hud-title-row {
+  gap: 0.36rem;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .boss-alert-badge {
@@ -7529,8 +7673,23 @@ body[data-mobile='true'][data-orientation='landscape'] .boss-hud-title-row stron
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .boss-hp-bar-badge {
-  font-size: 0.62rem;
-  padding: 0.08rem 0.34rem;
+  font-size: 0.68rem;
+  padding: 0.1rem 0.42rem;
+  min-width: 2.05rem;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .boss-hp-track {
+  height: 9px;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .boss-parts-row {
+  gap: 0.26rem;
+  margin-top: 0;
+}
+
+body[data-mobile='true'][data-orientation='landscape'] .boss-part-pill {
+  font-size: 0.56rem;
+  padding: 0.08rem 0.38rem;
 }
 
 body[data-mobile='true'][data-orientation='landscape'] .boss-threat-pill,

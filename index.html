@@ -300,6 +300,30 @@
       <div class="portrait-guard-grid" aria-hidden="true"></div>
       <div class="portrait-guard-vignette" aria-hidden="true"></div>
 
+      <div id="wechat-corner-guide" class="wechat-corner-guide" hidden aria-hidden="true">
+        <div class="wechat-corner-pill">
+          <span class="wc-dots">···</span>
+          <span>点击右上角菜单，选择「在默认浏览器打开」</span>
+        </div>
+        <svg class="wechat-corner-arrow" viewBox="0 0 64 56" width="54" height="48">
+          <defs>
+            <linearGradient id="wcArrowGrad" x1="0" y1="1" x2="1" y2="0">
+              <stop offset="0%" stop-color="#00f0ff" />
+              <stop offset="100%" stop-color="#ffb347" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M 8 50 Q 34 42 52 10"
+            fill="none"
+            stroke="url(#wcArrowGrad)"
+            stroke-width="3"
+            stroke-linecap="round"
+            stroke-dasharray="5 4"
+          />
+          <polygon points="56,4 44,12 56,16" fill="#ffb347" />
+        </svg>
+      </div>
+
       <div class="portrait-guard-card">
         <img
           src="./ui/frames/panel_frame_tall.webp"
@@ -313,7 +337,7 @@
         <div class="portrait-guard-inner">
           <div class="portrait-guard-topline" aria-hidden="true">
             <span class="pg-dot"></span>
-            <span>GYRO ORIENTATION LOCK · 轨道视界校准</span>
+            <span id="portrait-guard-topline-text">GYRO ORIENTATION LOCK · 轨道视界校准</span>
             <span class="pg-dot"></span>
           </div>
 
@@ -357,12 +381,29 @@
             </div>
           </div>
 
+          <div id="portrait-wechat-steps" class="portrait-wechat-steps" hidden>
+            <div class="wc-step-item">
+              <span class="wc-step-num">01</span>
+              <div class="wc-step-copy">
+                <strong>点击右上角「···」菜单</strong>
+                <span>唤起微信内置浏览器操作栏</span>
+              </div>
+            </div>
+            <div class="wc-step-item">
+              <span class="wc-step-num">02</span>
+              <div class="wc-step-copy">
+                <strong id="portrait-wechat-browser-step">选择「在默认浏览器打开」</strong>
+                <span>解锁强制横屏、全屏视野与完整 3D 操控</span>
+              </div>
+            </div>
+          </div>
+
           <h2 id="portrait-guard-title" class="portrait-guard-title">请横置手机 · 开启全景星海</h2>
-          <p class="portrait-guard-desc">
+          <p id="portrait-guard-desc" class="portrait-guard-desc">
             《星穹战翼：破晓远征》采用宽屏 3D 轨道战场设计，横屏全屏可获得完整视野与顺滑多指闪避体验。
           </p>
 
-          <div class="portrait-feature-pills" aria-hidden="true">
+          <div id="portrait-feature-pills" class="portrait-feature-pills" aria-hidden="true">
             <span>全景宽屏视界</span>
             <span>跟手多指操控</span>
             <span>60FPS 全屏沉浸</span>
@@ -396,7 +437,7 @@
                 <path d="M4 15v5h5" />
                 <path d="M20 15v5h-5" />
               </svg>
-              <span>一键进入横屏全屏</span>
+              <span id="portrait-rotate-btn-label">一键进入横屏全屏</span>
             </span>
           </button>
 
@@ -1228,7 +1269,6 @@
                 <strong id="boss-hud-name">铁幕四足重炮机甲</strong>
                 <span id="boss-hud-threat-badge" class="boss-threat-pill">威胁 IV 级 · 重装要塞</span>
                 <span id="boss-hud-bar-badge" class="boss-hp-bar-badge" aria-label="剩余血条层数">×2</span>
-                <span id="boss-hud-hp-text" class="boss-hp-num">950 / 950</span>
               </div>
               <div class="boss-hp-track">
                 <div id="boss-hud-hp-under" class="boss-hp-under"></div>
